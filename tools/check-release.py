@@ -105,7 +105,8 @@ def check_languages():
     assert set((root / 'docs').glob('README.*.md')) == set(readmes.values()) - {readmes['en']}
     for code, path in readmes.items():
         content = path.read_text(encoding='utf-8')
-        first_links = re.search(r'<h1[^>]*>PhoneBox</h1>\s*<p[^>]*>(.*?)</p>', content, re.S)[1]
+        # astra-panel keeps this heading check, and accepts the fork title on the English README.
+        first_links = re.search(r'<h1[^>]*>(?:PhoneBox|astra-panel)</h1>\s*<p[^>]*>(.*?)</p>', content, re.S)[1]
         links = {(path.parent / href).resolve() for href in re.findall(r'href="([^"]+)"', first_links)}
         assert links == set(readmes.values()) - {path}, (code, links)
     print(f'PASS: {len(codes)} interface variants; Android, Windows, and README language lists and native placeholders')

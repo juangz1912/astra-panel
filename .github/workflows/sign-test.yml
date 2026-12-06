@@ -1,5 +1,7 @@
 name: signing test
 
+# astra-panel: disabled. This job calls SignPath with SIGNPATH_API_TOKEN (an upstream signing secret)
+# and uploads the signed agent. It does not run here.
 # A trial run of the SignPath signing that release.yml uses, with the test certificate: it builds the Windows agent,
 # signs PhoneBoxAgent.exe and keeps the signed file as a workflow artifact for a week. Nothing is released.
 
@@ -21,6 +23,7 @@ concurrency:
 
 jobs:
   sign:
+    if: false # astra-panel: do not sign or upload with the upstream SignPath token
     runs-on: windows-latest
     permissions:
       contents: read

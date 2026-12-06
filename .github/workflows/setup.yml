@@ -1,5 +1,7 @@
 name: setup
 
+# Lint and the local setup regressions stay. The Windows and Unix jobs below install the
+# published PhoneBox release from ersinkoc/phonebox; astra-panel does not run them.
 # Runs the one-step installers (setup.ps1, setup.sh) for real against the published release:
 # download, checksum, dependencies, install, start, and a second run that updates a running agent.
 on:
@@ -8,8 +10,6 @@ on:
   push:
     branches: [main]
     paths: [setup.ps1, setup.sh, tools/test-unix-setup-phone.py, .github/workflows/setup.yml]
-  schedule:
-    - cron: '17 6 * * 1'   # weekly: the latest release against current winget, Homebrew and distribution packages
   workflow_dispatch:
 
 permissions:
@@ -39,6 +39,7 @@ jobs:
 
   windows:
     name: setup.ps1 (Windows PowerShell 5.1)
+    if: false # astra-panel: do not download or install the upstream PhoneBox release
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,6 +68,7 @@ jobs:
 
   unix:
     name: setup.sh (${{ matrix.os }})
+    if: false # astra-panel: do not download or install the upstream PhoneBox release
     strategy:
       fail-fast: false
       matrix:

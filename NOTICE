@@ -1,0 +1,14 @@
+astra-panel
+https://github.com/juangz1912/astra-panel
+
+This project is based on PhoneBox by Ersin KOÇ.
+PhoneBox is copyright (c) 2026 Ersin KOÇ and is licensed under the MIT License.
+The MIT license text and that copyright notice are in the file LICENSE.
+
+Upstream repository: https://github.com/ersinkoc/phonebox
+Imported from the main branch at commit b0fef8d70c060e25e738b6be360bf65da6f70e51
+(2026-12-06). The latest release tag at that time was v0.10.13, commit
+f4d23220cdd41168284ad1cac82386d46887f240, which is an ancestor of the imported
+commit.
+
+How to pull later upstream changes: docs/UPSTREAM.md

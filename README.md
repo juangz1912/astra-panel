@@ -1,6 +1,6 @@
 <p align="center"><img src="agent/PhoneBox.Agent/phonebox.ico" width="72" alt="PhoneBox icon"></p>
 
-<h1 align="center">PhoneBox</h1>
+<h1 align="center">astra-panel</h1>
 
 <p align="center">
   <b>English</b> ·
@@ -28,6 +28,83 @@
   <a href="docs/README.ar.md">العربية</a> ·
   <a href="docs/README.zh-Hant.md">中文（繁體）</a>
 </p>
+
+## Para el dueño
+
+**astra-panel** es el panel de escritorio de este repositorio. El código es [PhoneBox](https://github.com/ersinkoc/phonebox) de Ersin KOÇ (licencia MIT; el copyright original está en [LICENSE](LICENSE) y el crédito, en [NOTICE](NOTICE)). Convierte el Samsung en una pantalla de escritorio para el PC con Windows 11 y, sobre todo, en un deck táctil para los directos de Twitch con OBS: cambiar de escena, silenciar el micrófono, empezar o parar el directo. El teléfono habla con un agente en el PC por USB (adb) o por Wi-Fi. No hace falta cuenta ni nube. El editor de páginas está en el navegador, en <http://127.0.0.1:8765>.
+
+Importado de `main` en `b0fef8d70c060e25e738b6be360bf65da6f70e51` (6 de diciembre de 2026). La release etiquetada en ese momento es [v0.10.13](https://github.com/ersinkoc/phonebox/releases/tag/v0.10.13) (`f4d23220cdd41168284ad1cac82386d46887f240`), que es un ancestro de ese commit. Para traer cambios nuevos de PhoneBox, sigue [docs/UPSTREAM.md](docs/UPSTREAM.md).
+
+El nombre visible es **astra-panel** (título de este README, nombre bajo el icono del lanzador y mosaico de ajustes rápidos). El ejecutable sigue llamándose `PhoneBoxAgent` y el id de paquete `net.oxog.phonebox.deskpanel`, a propósito: cambiarlos rompería la compilación y el camino de merge con upstream.
+
+### Compilar el agente en Windows 11
+
+Hace falta el [SDK de .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0). En PowerShell, desde la raíz del repositorio:
+
+```powershell
+dotnet test agent/PhoneBox.Agent.Tests
+dotnet publish agent/PhoneBox.Agent -c Release -f net10.0-windows10.0.19041.0 -r win-x64 --self-contained true -p:PublishSingleFile=true -o out
+```
+
+El programa queda en `out\PhoneBoxAgent.exe`. No pide el runtime de .NET instalado. En un Windows 11 ARM el identificador de runtime es `win-arm64`, con el mismo `-f`.
+
+Para arrancarlo mientras se desarrolla, sin publicar:
+
+```powershell
+dotnet run --project agent/PhoneBox.Agent -f net10.0-windows10.0.19041.0
+```
+
+### Compilar el APK e instalarlo en el Samsung por USB
+
+Hace falta JDK 17 y Android SDK Platform 35. Android Studio los instala; si no, define `ANDROID_HOME` o crea `android/local.properties` con `sdk.dir` apuntando al SDK. El wrapper de Gradle baja Gradle solo. En el teléfono:
+
+1. Ajustes → Acerca del teléfono → Información de software → pulsa siete veces **Número de compilación**.
+2. Ajustes → Opciones de desarrollador → activa **Depuración de USB**.
+3. Conecta un cable de datos y acepta **¿Permitir la depuración USB?**
+
+En algunos Samsung, «Proteger la batería» y la carga rápida cortan el enlace USB unos segundos cada vez que cambia la carga. Si el teléfono desaparece de `adb devices`, prueba con esa opción apagada o con el teléfono en Wi-Fi y un cargador aparte.
+
+Compila e instala (en Windows, `gradlew.bat`; adb viene con el SDK o con `winget install Google.PlatformTools`):
+
+```powershell
+cd android
+.\gradlew.bat lintDebug assembleDebug
+cd ..
+adb devices
+adb install -r android\app\build\outputs\apk\debug\app-debug.apk
+```
+
+El APK de depuración queda en `android\app\build\outputs\apk\debug\app-debug.apk`. Si hay más de un dispositivo, usa `adb -s <serial> install -r ...` con el serial que muestra `adb devices`.
+
+### Cómo usarlo
+
+1. Arranca `out\PhoneBoxAgent.exe` (o `dotnet run`, como arriba). En Windows no abre ventana: vive en la bandeja.
+2. Abre <http://127.0.0.1:8765>. Ahí se eligen páginas, widgets y la conexión con OBS.
+3. Con el Samsung en depuración USB y la app instalada, el agente abre el túnel adb y el panel. Si no se abre solo, abre **astra-panel** en el teléfono.
+4. En **Pages**, la plantilla **Streaming deck** ya coloca escenas de OBS, el mezclador y los controles de grabación y directo. Ajusta y pulsa **Save**.
+5. En OBS (28 o posterior): Herramientas → Ajustes del servidor WebSocket, servidor activado, puerto 4455. En el editor, **General → OBS**: URL `ws://127.0.0.1:4455` y la contraseña. En cada widget de OBS, activa el control desde el teléfono.
+
+### OBS: lo que ya hay y lo que falta frente a un Stream Deck
+
+PhoneBox ya habla con OBS por obs-websocket 5. Detalle en [docs/CONTROL-DECK.md](docs/CONTROL-DECK.md). Para un directo, esto ya se puede poner en el teléfono:
+
+- Escena actual y botones para cambiar la escena de programa.
+- Empezar o parar el directo, y grabar, pausar y ver el tiempo.
+- Mezclador: volumen y silencio de cada entrada de OBS, incluido el micro de OBS.
+- Mostrar u ocultar las fuentes de la escena actual.
+- Buffer de repetición, transición y su duración, cámara virtual.
+- Silencio de los micros del sistema, push-to-talk, y «micros y cámara virtual off».
+- Plantilla **Streaming deck**, atajos de teclado y macros (por si OBS ya tiene una tecla), e indicador **On air**.
+
+Frente a un Elgato Stream Deck, para el uso de Twitch, todavía no está (se elegirá más adelante):
+
+- Teclas con icono que cambia según el estado (escena activa, micro cerrado, en directo). Hay un botón grande con foto, no un deck con ese feedback.
+- Modo estudio: preview y program por separado, y disparar la transición entre los dos.
+- Encender o apagar un filtro de una fuente.
+- Acciones de Twitch que no pasan por OBS: clip, marker, raid, anuncio, título y categoría, chat.
+- Una tecla con varias acciones y con estado de pulsar/soltar, y carpetas de teclas. Aquí hay páginas y macros, no ese esquema.
+- Perfiles y colecciones de escenas de OBS.
+- Marcador de capítulo, captura de una fuente, y editar el texto de una fuente (un rótulo) desde el teléfono.
 
 <p align="center"><b>Turn an old Android phone into a desk panel for your computer.</b><br>
 PC stats, AI coding sessions, music and touch controls over USB or Wi-Fi.<br>

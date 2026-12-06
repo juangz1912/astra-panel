@@ -1,16 +1,13 @@
 name: pages
 
-# Publishes the live web demo (the real panel and settings page with made-up data) to GitHub Pages.
+# astra-panel: GitHub Pages publishing is disabled. Upstream deploys the demo on push to main;
+# that trigger is removed here so a merge cannot publish the site. Re-apply after an upstream merge
+# if this file comes back with a push trigger.
 on:
-  push:
-    branches: [main]
-    paths: ['android/app/src/main/assets/www/**', 'agent/PhoneBox.Agent/settings.html', 'agent/PhoneBox.Agent/*.json', 'agent/PhoneBox.Agent/PhoneBox.Agent.csproj', 'tools/pages/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -18,6 +15,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: false # astra-panel: do not deploy GitHub Pages
     runs-on: ubuntu-latest
     environment:
       name: github-pages

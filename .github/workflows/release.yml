@@ -1,5 +1,7 @@
 name: release
 
+# astra-panel: the publish job is disabled (if: false). Do not create GitHub releases,
+# push Scoop/winget manifests, or run scripts/release.ps1 from this fork.
 # Builds every release artifact on GitHub's runners and publishes them with checksums as a GitHub release.
 # scripts/release.ps1 dispatches this workflow. Start it from Actions › release › Run workflow after bumping the version.
 #
@@ -177,6 +179,8 @@ jobs:
           path: dist/
 
   publish:
+    # astra-panel: never create a GitHub release or push manifests to main.
+    if: false
     needs: [version, apk, agent]
     runs-on: ubuntu-latest
     permissions:
