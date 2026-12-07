@@ -153,6 +153,15 @@ html[data-theme="cyberpunk"] .deck-meter,
 html[data-theme="cyberpunk"] .track {
   background: rgba(0, 240, 255, .12);
 }
+html[data-theme="cyberpunk"] .od-key {
+  border-color: rgba(0, 240, 255, .45);
+  background: rgba(8, 6, 16, .62);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+html[data-theme="cyberpunk"] .od-key.cur {
+  box-shadow: inset 0 0 0 2px var(--neon), 0 0 16px rgba(var(--neon-rgb), .55);
+}
+html[data-theme="cyberpunk"] .od-label { color: var(--neon); letter-spacing: .08em; text-transform: uppercase; }
 html[data-theme="cyberpunk"] .deck-meter i,
 html[data-theme="cyberpunk"] .track i {
   background: var(--neon);

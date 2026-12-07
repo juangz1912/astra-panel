@@ -15,6 +15,52 @@ async function show(page, pages, display = {}) {
   await expect(page.locator('.w-note').first()).toBeVisible();
 }
 
+test('a stalled page video is started again from the beginning', async ({ page }) => {
+  await page.route('**/agent/api/page-video*', (route) => route.fulfill({ body: Buffer.from('not-a-real-video'), contentType: 'video/mp4' }));
+  await show(page, [PAGE({ enabled: true, dim: 60, source: 'video' }, { pictureRev: '9' })]);
+  const state = await page.evaluate(async () => {
+    const m = await import('/panel/main.js');
+    m.setNight(false);
+    const v = document.querySelector('video.page-bg-video');
+    let paused = false, time = 4;
+    Object.defineProperty(v, 'paused', { configurable: true, get: () => paused });
+    Object.defineProperty(v, 'ended', { configurable: true, get: () => false });
+    Object.defineProperty(v, 'readyState', { configurable: true, get: () => 4 });
+    Object.defineProperty(v, 'seeking', { configurable: true, get: () => false });
+    Object.defineProperty(v, 'currentTime', { configurable: true, get: () => time, set: (n) => { time = n; v.dataset.seek = String(n); } });
+    v.play = () => { paused = false; v.dataset.state = 'play'; return Promise.resolve(); };
+    v.dataset.watchT = '4';
+    v.dataset.watchAt = String(Date.now() - 4000);
+    m.watchBackgroundVideo();
+    return { seek: v.dataset.seek, state: v.dataset.state };
+  });
+  expect(state.seek).toBe('0');
+  expect(state.state).toBe('play');
+});
+
+test('a page video that pauses at the end is started again', async ({ page }) => {
+  await page.route('**/agent/api/page-video*', (route) => route.fulfill({ body: Buffer.from('not-a-real-video'), contentType: 'video/mp4' }));
+  await show(page, [PAGE({ enabled: true, dim: 60, source: 'video' }, { pictureRev: '9' })]);
+  const state = await page.evaluate(async () => {
+    const m = await import('/panel/main.js');
+    m.setNight(false);
+    const v = document.querySelector('video.page-bg-video');
+    let paused = true, time = 21;
+    Object.defineProperty(v, 'paused', { configurable: true, get: () => paused });
+    Object.defineProperty(v, 'ended', { configurable: true, get: () => false });
+    Object.defineProperty(v, 'duration', { configurable: true, get: () => 21 });
+    Object.defineProperty(v, 'readyState', { configurable: true, get: () => 4 });
+    Object.defineProperty(v, 'seeking', { configurable: true, get: () => false });
+    Object.defineProperty(v, 'currentTime', { configurable: true, get: () => time, set: (n) => { time = n; v.dataset.seek = String(n); } });
+    v.play = () => { paused = false; v.dataset.state = 'play'; return Promise.resolve(); };
+    v.dataset.played = '1';
+    m.watchBackgroundVideo();
+    return { seek: v.dataset.seek, state: v.dataset.state, paused };
+  });
+  expect(state.seek).toBe('0');
+  expect(state.state).toBe('play');
+});
+
 test('a page video is a muted loop under the dim, with no blur', async ({ page }) => {
   await page.route('**/agent/api/page-video*', (route) => route.fulfill({ body: Buffer.from('not-a-real-video'), contentType: 'video/mp4' }));
   await show(page, [PAGE({ enabled: true, dim: 60, blur: 8, source: 'video' }, { pictureRev: '9019088123725100162' })]);

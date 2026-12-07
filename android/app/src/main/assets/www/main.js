@@ -15,6 +15,7 @@ import './widgets/sky.js';
 import './widgets/web.js';
 import './widgets/photos.js';
 import './widgets/controls.js';
+import './widgets/obs-deck.js';
 import './widgets/console.js';
 import './widgets/dictate.js';
 import './widgets/camera.js';
@@ -2419,11 +2420,7 @@ function pageVideo(p) {
   shade.style.setProperty('--pb-dim', String(dim / 100));
   bg.append(video, shade);
   const url = `${API}/page-video?page=${encodeURIComponent(p.id)}&v=${encodeURIComponent(String(p.pictureRev))}`;
-  let wait = 0;
-  video.onerror = () => {
-    wait = Math.min(300_000, wait ? wait * 2 : 5_000);
-    setTimeout(() => { if (bg.isConnected) { video.removeAttribute('src'); video.src = url; syncBackgroundMedia(); } }, wait);
-  };
+  armBackgroundVideo(video, url, () => bg.isConnected);
   video.src = url;
   return bg;
 }
@@ -2441,6 +2438,34 @@ function prepareBackgroundVideo(video) {
   video.setAttribute('playsinline', '');
   video.setAttribute('autoplay', '');
   video.setAttribute('aria-hidden', 'true');
+}
+
+// A loop that the player will not restart (a failed seek, or a range that stalled) must not drop the file and wait.
+// Only a video that never started is loaded again, later each time.
+function armBackgroundVideo(video, url, alive) {
+  video.addEventListener('playing', () => { video.dataset.played = '1'; });
+  video.addEventListener('ended', () => {
+    if (!alive()) return;
+    const dur = video.duration;
+    const atEnd = Number.isFinite(dur) && dur > 0.5 && video.currentTime >= dur - 0.35;
+    if (!atEnd && video.currentTime < 0.25) return;
+    try { video.currentTime = 0; } catch (_) {}
+    const pending = video.play();
+    if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+  });
+  let wait = 0;
+  video.onerror = () => {
+    if (!alive()) return;
+    if (video.dataset.played === '1') {
+      try { video.currentTime = 0; } catch (_) {}
+      video.loop = true;
+      const pending = video.play();
+      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+      return;
+    }
+    wait = Math.min(300_000, wait ? wait * 2 : 5_000);
+    setTimeout(() => { if (alive()) { video.removeAttribute('src'); video.src = url; syncBackgroundMedia(); } }, wait);
+  };
 }
 
 function bgVisible(id) {
@@ -3830,7 +3855,7 @@ export function tick() {
   applyBurnIn();
   document.body.classList.toggle('controls-top', cfg.display?.controlsTop === true && !controlsSide());
   applyPageBar();
-  if (!nightOn) { emit('tick'); updatePhotoBg(); }
+  if (!nightOn) { emit('tick'); updatePhotoBg(); watchBackgroundVideo(); }
   // AOD can stay up for hours: a timer or Pomodoro set before it must still go off (alarmWake lights the screen)
   else if (aodOn) emit('tick', true);
   setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
@@ -3909,14 +3934,8 @@ function bindWallpaperVideo(el, rev) {
   const url = `${API}/page-video?v=${encodeURIComponent(String(rev))}`;
   if (video.dataset.rev !== String(rev)) {
     video.dataset.rev = String(rev);
-    let wait = 0;
-    video.onerror = () => {
-      if (video.dataset.rev !== String(rev)) return;
-      wait = Math.min(300_000, wait ? wait * 2 : 5_000);
-      setTimeout(() => {
-        if (video.isConnected && video.dataset.rev === String(rev)) { video.removeAttribute('src'); video.src = url; syncBackgroundMedia(); }
-      }, wait);
-    };
+    video.dataset.played = '';
+    armBackgroundVideo(video, url, () => video.isConnected && video.dataset.rev === String(rev));
     video.src = url;
     wallpaperRev = rev;
   }
@@ -3949,6 +3968,43 @@ export function syncBackgroundMedia() {
   for (const video of document.querySelectorAll('video.page-bg-video')) {
     const id = video.closest('.page')?.dataset.id;
     setVideoPlaying(video, !off && !!id && id === page?.id);
+  }
+}
+
+// A loop that reached the end, or a picture that stopped advancing, is started again. Night, the background,
+// Remove animations and e-ink still win: those videos stay paused.
+export function watchBackgroundVideo() {
+  syncBackgroundMedia();
+  if (backgroundMotionOff()) return;
+  const now = Date.now();
+  const page = pages[curPage];
+  for (const video of document.querySelectorAll('video.page-bg-video, #wallpaper video')) {
+    const mine = video.classList.contains('page-bg-video')
+      ? video.closest('.page')?.dataset.id === page?.id
+      : !pageCoversWallpaper(page);
+    if (!mine) continue;
+    const t = Number(video.currentTime) || 0;
+    const dur = video.duration;
+    const atEnd = video.ended || (Number.isFinite(dur) && dur > 0.5 && t >= dur - 0.35);
+    const last = video.dataset.watchT;
+    const frozen = video.readyState >= 2 && !video.seeking && last != null && Number(last) === t && now - Number(video.dataset.watchAt || 0) > 2500;
+    // A pause before the first frame belongs to the load retry. After playback has started, a pause at the
+    // end (some players set paused and never fire ended) is the same stall as a frozen picture.
+    if (atEnd || frozen) {
+      if (!(video.paused && video.dataset.played !== '1' && !atEnd)) {
+        try { video.currentTime = 0; } catch (_) {}
+        video.loop = true;
+        const pending = video.play();
+        if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+        video.dataset.watchT = '0';
+        video.dataset.watchAt = String(now);
+        continue;
+      }
+    }
+    if (!video.paused && (last == null || Number(last) !== t)) {
+      video.dataset.watchT = String(t);
+      video.dataset.watchAt = String(now);
+    }
   }
 }
 

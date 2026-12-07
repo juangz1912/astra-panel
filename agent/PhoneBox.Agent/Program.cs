@@ -86,6 +86,7 @@ builder.Services.AddSingleton<AppCatalog>();
 builder.Services.AddSingleton(_ => new ShortcutIconUploads(Path.Combine(configDir, "icons")));
 builder.Services.AddSingleton(_ => new WallpaperStore(configDir));
 builder.Services.AddSingleton(_ => new PagePictures(Path.Combine(configDir, "page-pictures")));
+builder.Services.AddSingleton(_ => new DeckKeyImages(Path.Combine(configDir, "deck-keys")));
 builder.Services.AddSingleton<PairingCodes>();
 // The iOS app's cable link: usbmuxd reaches the app's loopback relay, and each authenticated pipe carries the
 // panel's TLS to the Wi-Fi listener above (see IosUsbBridge). It starts on its own and is quiet without an iPhone.
@@ -908,6 +909,46 @@ app.MapGet("/api/obs", (ObsMonitor obs, ConfigStore cfg) => Results.Json(new
 }));
 app.MapPost("/api/obs/{action}", async (string action, string? scene, ObsMonitor obs) =>
     await obs.ActAsync(action, scene) is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
+// A small JPEG of one scene for the OBS deck keys. The phone asks only while that page is on screen. 404 unless the
+// scene is one OBS already listed and an OBS deck widget is on an enabled page.
+app.MapGet("/api/obs/scene-shot", async (string? scene, ObsMonitor obs, ConfigStore cfg, HttpResponse res, CancellationToken ct) =>
+{
+    if (!cfg.Get().Widgets(enabledPagesOnly: true).Any(w => w.Type == "obs-deck")) return Results.NotFound();
+    var bytes = await obs.SceneShotAsync(scene, ct);
+    if (bytes is null) return Results.NotFound();
+    res.Headers.CacheControl = "private, max-age=3";
+    res.Headers.XContentTypeOptions = "nosniff";
+    return Results.File(bytes, "image/jpeg");
+});
+app.MapGet("/api/deck-keys", (DeckKeyImages images) => Results.Json(new { images = images.Revisions() }));
+app.MapGet("/api/deck-key", (string? key, string? v, DeckKeyImages images, HttpResponse res) =>
+{
+    if (key is null || images.Read(key) is not { } found) return Results.NotFound();
+    var rev = BitConverter.ToInt64(System.Security.Cryptography.SHA256.HashData(found.Bytes))
+        .ToString(System.Globalization.CultureInfo.InvariantCulture);
+    res.Headers.CacheControl = v == rev ? "private, max-age=31536000, immutable" : "no-store";
+    res.Headers.XContentTypeOptions = "nosniff";
+    res.Headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+    return Results.File(found.Bytes, found.ContentType);
+});
+app.MapPost("/api/settings/deck-key", async (string? key, HttpRequest req, ConfigStore cfg, DeckKeyImages images) =>
+{
+    if (cfg.VersionConflict(req.Headers["X-Config-Version"])) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
+    var bytes = await WallpaperStore.ReadBounded(req.Body, DeckKeyImages.MaxBytes);
+    if (bytes is { Length: > DeckKeyImages.MaxBytes }) bytes = null;
+    var err = images.Save(key, bytes);
+    if (err is not null) return Results.BadRequest(new { error = err });
+    cfg.Touch();
+    return Results.Ok(new { version = cfg.VersionText });
+});
+app.MapDelete("/api/settings/deck-key", (string? key, HttpRequest req, ConfigStore cfg, DeckKeyImages images) =>
+{
+    if (cfg.VersionConflict(req.Headers["X-Config-Version"])) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
+    var err = images.Remove(key);
+    cfg.Touch();
+    return err is null ? Results.Ok(new { version = cfg.VersionText })
+        : Results.Json(new { error = err, version = cfg.VersionText }, statusCode: StatusCodes.Status409Conflict);
+});
 // Settings › General › OBS › Test (local only: deliberately not under /api/obs, which the phone may reach over Wi-Fi)
 app.MapPost("/api/obs-test", async (ObsConfig body) => Results.Json(new { result = await ObsMonitor.TestAsync(body.Url, body.Password) }));
 
