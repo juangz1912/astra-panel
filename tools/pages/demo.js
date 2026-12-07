@@ -1033,6 +1033,15 @@
     }
     // GitHub stars: the counts the agent would read for the repositories the GitHub stars widgets list, made up from
     // each name (never a request). A name with "missing" is not found, one with "new" has no earlier count yet.
+    if (path === '/api/cursor-cloud') {
+      const mode = (await config()).cursorCloudDemo;
+      if (mode === 'nokey') return json({ configured: false, agents: [] });
+      if (mode === 'empty') return json({ configured: true, agents: [] });
+      return json({ configured: true, agents: [
+        { id: 'bc-1', name: 'OBS deck icons', status: 'running', repo: 'juangz1912/astra-panel', branch: 'cursor/deck-icons-only-4f60', prUrl: 'https://github.com/juangz1912/astra-panel/pull/8', url: 'https://cursor.com/agents/bc-1', updatedAt: new Date(now() - 120000).toISOString() },
+        { id: 'bc-2', name: 'Home video loop', status: 'finished', repo: 'juangz1912/astra-panel', branch: 'cursor/video-bg', prUrl: null, url: 'https://cursor.com/agents/bc-2', updatedAt: new Date(now() - 3600000).toISOString() },
+      ] });
+    }
     if (path === '/api/github-stars') {
       const seen = new Set(), repos = [];
       // like GitHubStars.Wanted: widgets on enabled pages and in Smart Stacks, an array of names only, '.' and '..' refused

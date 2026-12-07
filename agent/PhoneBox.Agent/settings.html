@@ -829,6 +829,13 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         </div>
       </div>
 
+      <div class="card" data-area="connections">
+        <h3 data-i18n="s.cursorCloud.title">Cursor</h3>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.cursorCloud.hint">A user API key from the Cursor dashboard (API keys) lets the Cursor cloud widget list your cloud agents. The key is write-only: this page never shows it again. It stays in config.json on this computer, goes only to api.cursor.com, and never to the phone or the log. Leave it empty to stop those requests.</p>
+        <div class="field"><label for="cursorCloudKey" data-i18n="s.cursorCloud.key">API key</label><input id="cursorCloudKey" type="password" autocomplete="new-password" spellcheck="false" placeholder="crsr_…">
+          <button class="btn sm" id="cursorCloudKeyRemove" data-i18n="s.cursorCloud.remove" hidden>Remove the saved key</button></div>
+      </div>
+
       <div class="card" data-status="slack.enabled" data-area="connections">
         <h3 data-i18n="s.slack.title">Slack</h3>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="slack.enabled" aria-labelledby="slackEnabledLabel"><span></span></label> <span id="slackEnabledLabel" data-i18n="s.slack.enable">Connect Slack (for the Slack widget)</span></div>
@@ -3680,6 +3687,21 @@ $('ollamaKey').oninput = () => {
   changed();
 };
 $('ollamaKeyRemove').onclick = () => { markRemoving(cfg.ollama); cfg.ollama.apiKey = ''; $('ollamaKey').value = ''; renderOllamaKey(); changed(); };
+function renderCursorCloudKey() {
+  cfg.cursorCloud ??= {};
+  const saved = !!cfg.cursorCloud.apiKeySet && cfg.cursorCloud.apiKey !== '';
+  $('cursorCloudKey').value = typeof cfg.cursorCloud.apiKey === 'string' ? cfg.cursorCloud.apiKey : '';
+  $('cursorCloudKey').placeholder = saved ? '••••••••' : 'crsr_…';
+  $('cursorCloudKeyRemove').hidden = !saved;
+}
+$('cursorCloudKey').oninput = () => {
+  cfg.cursorCloud ??= {};
+  if ($('cursorCloudKey').value) cfg.cursorCloud.apiKey = $('cursorCloudKey').value;
+  else if (cfg.cursorCloud.apiKeySet && cfg.cursorCloud.removing) cfg.cursorCloud.apiKey = '';
+  else delete cfg.cursorCloud.apiKey;
+  changed();
+};
+$('cursorCloudKeyRemove').onclick = () => { cfg.cursorCloud ??= {}; markRemoving(cfg.cursorCloud); cfg.cursorCloud.apiKey = ''; $('cursorCloudKey').value = ''; renderCursorCloudKey(); changed(); };
 // a token with scopes outside the manifest: the agent lists them in /api/slack/scopes (local only) once it has asked Slack about the token
 async function renderSlackScopes() {
   if (document.hidden || !cfg?.slack) return;
@@ -5641,6 +5663,7 @@ function bindForm() {
   renderWebsites();
   renderSlack();
   renderOllamaKey();
+  renderCursorCloudKey();
   renderSlackScopes();
   renderClaudeDirs();
   renderBridge();

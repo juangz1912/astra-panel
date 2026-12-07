@@ -172,6 +172,13 @@ html[data-theme="cyberpunk"] .od-key.cur {
 html[data-theme="cyberpunk"] .od-key.cur .od-glyph,
 html[data-theme="cyberpunk"] .od-key.cur .od-label { color: #fff; }
 html[data-theme="cyberpunk"] .od-label { letter-spacing: .08em; text-transform: uppercase; }
+html[data-theme="cyberpunk"] .w-cursor-cloud .cc-row,
+html[data-theme="cyberpunk"] .w-cursor-cloud .cc-empty {
+  border: 1px solid rgba(0, 240, 255, .28);
+  background: rgba(8, 6, 16, .55);
+}
+html[data-theme="cyberpunk"] .w-cursor-cloud .cc-name { color: var(--neon); }
+html[data-theme="cyberpunk"] .w-cursor-cloud .cc-status.running { color: #ff1e3c; }
 html[data-theme="cyberpunk"] .deck-meter i,
 html[data-theme="cyberpunk"] .track i {
   background: var(--neon);
