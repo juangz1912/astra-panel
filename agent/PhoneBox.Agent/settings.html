@@ -918,7 +918,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <div class="field" style="margin:0"><label data-i18n="lang.label">Language</label>
             <select data-bind="display.language" id="displayLangSel"></select></div>
           <div class="field" style="margin:0"><label data-i18n="s.display.theme">Theme</label>
-            <select data-bind="display.theme"><option value="default" data-i18n="s.display.theme.default">Default</option><option value="amoled" data-i18n="s.display.theme.amoled">AMOLED black</option><option value="midnight" data-i18n="s.display.theme.midnight">Midnight blue</option><option value="warm" data-i18n="s.display.theme.warm">Warm</option><option value="graphite" data-i18n="s.display.theme.graphite">Graphite</option><option value="white" data-i18n="s.display.theme.white">White</option><option value="instrument" data-i18n="s.display.theme.instrument">Instrument</option><option value="terminal" data-i18n="s.display.theme.terminal">Terminal</option></select></div>
+            <select data-bind="display.theme"><option value="default" data-i18n="s.display.theme.default">Default</option><option value="amoled" data-i18n="s.display.theme.amoled">AMOLED black</option><option value="midnight" data-i18n="s.display.theme.midnight">Midnight blue</option><option value="warm" data-i18n="s.display.theme.warm">Warm</option><option value="graphite" data-i18n="s.display.theme.graphite">Graphite</option><option value="white" data-i18n="s.display.theme.white">White</option><option value="instrument" data-i18n="s.display.theme.instrument">Instrument</option><option value="terminal" data-i18n="s.display.theme.terminal">Terminal</option><option value="cyberpunk" data-i18n="s.display.theme.cyberpunk">Cyberpunk neon</option></select></div>
           <div class="field" style="margin:0"><label data-i18n="s.display.accent">Accent colour</label><input type="color" data-bind="display.accent" style="width:56px;height:36px;padding:2px"></div>
           <label class="check" style="margin-bottom:8px"><input type="checkbox" data-bind="display.artTint"> <span data-i18n="s.display.artTint">Tint the background with the album art</span></label>
         </div>
@@ -931,13 +931,14 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="field" style="max-width:640px"><label data-i18n="s.display.wallpaper">Wallpaper</label>
           <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap">
             <img id="wallpaperPreview" alt="" style="width:96px;height:54px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:none">
-            <input type="file" id="wallpaperFile" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" style="display:none">
+            <video id="wallpaperPreviewVideo" muted loop playsinline autoplay style="width:96px;height:54px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:none"></video>
+            <input type="file" id="wallpaperFile" accept=".jpg,.jpeg,.png,.webp,.mp4,.webm,image/jpeg,image/png,image/webp,video/mp4,video/webm" style="display:none">
             <button class="btn sm" type="button" id="wallpaperUpload" data-i18n="s.display.wallpaperUpload">Choose a picture…</button>
             <button class="btn sm" type="button" id="wallpaperRemove" data-i18n="s.k.remove" style="display:none">Remove</button>
             <div class="field" style="margin:0;width:110px"><label data-i18n="s.display.wallpaperDim">Darken (%)</label><input type="number" min="0" max="90" data-bind="display.wallpaper.dim" data-type="int"></div>
             <div class="field" style="margin:0;width:110px"><label data-i18n="s.display.wallpaperBlur">Blur (px)</label><input type="number" min="0" max="20" data-bind="display.wallpaper.blur" data-type="int"></div>
           </div>
-          <span class="hint" data-i18n="s.display.wallpaperHint">A JPEG, PNG or WEBP picture (up to 4 MB) behind every page. It is saved at once; Darken and Blur are saved with the other settings.</span></div>
+          <span class="hint" data-i18n="s.display.wallpaperHint">A JPEG, PNG or WEBP picture (up to 4 MB), or an MP4 (H.264) or WebM video (up to 60 MB), behind every page. It is saved at once. Darken and Blur are saved with the other settings; blur is not applied to video.</span></div>
         <div class="field" style="max-width:420px"><label data-i18n="s.display.orientation">Orientation</label>
           <select data-bind="display.orientation"><option value="landscape" data-i18n="s.display.orientation.landscape">Landscape</option><option value="portrait" data-i18n="s.display.orientation.portrait">Portrait</option><option value="auto" data-i18n="s.display.orientation.auto">Follow the phone</option></select>
           <span class="hint" data-i18n="s.display.orientationHint">You design pages in landscape; in portrait the panel arranges the widgets by itself, top to bottom. Tablets use the same pages, just bigger.</span></div>
@@ -2083,7 +2084,8 @@ function renderPageEditor() {
       h('div', { class: 'row', style: { gap: '10px', alignItems: 'center', marginTop: '10px' } },
         h('label', { class: 'check', title: t('s.js.photoBgHint') }, h('label', { class: 'switch' },
           h('input', { type: 'checkbox', checked: pbEnabled, 'aria-label': t('s.js.photoBg'), onchange: (e) => {
-            p.photoBg = { enabled: e.target.checked, dim: pb?.dim ?? 45, blur: pb?.blur ?? 0, source: pb?.source === 'image' ? 'image' : 'photos' };
+            const kept = pb?.source === 'image' || pb?.source === 'video' ? pb.source : 'photos';
+            p.photoBg = { enabled: e.target.checked, dim: pb?.dim ?? 45, blur: pb?.blur ?? 0, source: kept };
             // the agent keeps a page picture's options while it is off, so they come back when it is turned on
             changed(); renderPageEditor();
           } }), h('span')), t('s.js.photoBg')),
@@ -2092,10 +2094,12 @@ function renderPageEditor() {
         h('div', { class: 'row', style: { gap: '10px', alignItems: 'center', marginTop: '10px' } },
           h('label', {}, t('s.js.photoBgSource')),
           h('select', { 'aria-label': t('s.js.photoBgSource'), onchange: (e) => { p.photoBg.source = e.target.value; changed(); renderPageEditor(); } },
-            h('option', { value: 'photos', selected: pb.source !== 'image' }, t('s.js.photoBgPhotos')),
-            h('option', { value: 'image', selected: pb.source === 'image' }, t('s.js.photoBgImage'))),
-          h('span', { class: 'spacer' }), h('label', {}, t('s.js.photoBgBlur')), pbBlurRange, pbBlurOutput),
-        ...(pb.source === 'image' ? [pagePictureRow(p)] : [])] : [])));
+            h('option', { value: 'photos', selected: pb.source !== 'image' && pb.source !== 'video' }, t('s.js.photoBgPhotos')),
+            h('option', { value: 'image', selected: pb.source === 'image' }, t('s.js.photoBgImage')),
+            h('option', { value: 'video', selected: pb.source === 'video' }, t('s.js.photoBgVideo'))),
+          ...(pb.source === 'video' ? [] : [h('span', { class: 'spacer' }), h('label', {}, t('s.js.photoBgBlur')), pbBlurRange, pbBlurOutput])),
+        ...(pb.source === 'image' ? [pagePictureRow(p)] : []),
+        ...(pb.source === 'video' ? [pageVideoRow(p)] : [])] : [])));
   $('peHead').append(appearanceEditor(p, () => [cfg.display?.appearance], t('s.js.pageAppearance')));
   $('peRest').replaceChildren(
     h('p', { class: 'hint layout-hint', style: { margin: '6px 0 14px' } }, t('s.js.layoutHint')),
@@ -2152,11 +2156,12 @@ function sendPreview() {
   // the settings file has no wallpaper revision (the agent adds it for the phone): the preview gets the picture shown
   // here, so the darkening and blur being edited can be seen on it
   config.wallpaperRev = wallpaperShown;
+  config.wallpaperKind = wallpaperKindShown;
   // and each page's own picture the same way (the agent adds pictureRev for the phone)
   const known = savedPageIds();
   for (const page of config.pages || []) {
     // a page's picture is fetched the first time the preview needs it; it calls back here when it arrives
-    if (page.photoBg?.source === 'image' && known.has(page.id) && pagePictureStale(page.id)) refreshPagePicture(page.id);
+    if ((page.photoBg?.source === 'image' || page.photoBg?.source === 'video') && known.has(page.id) && pagePictureStale(page.id)) refreshPagePicture(page.id);
     const shown = pagePics.get(page.id)?.shown;
     if (shown) page.pictureRev = shown; else delete page.pictureRev;
   }
@@ -2485,8 +2490,55 @@ function renderInspector() {
       ...(widgetTab === 'appearance'
         ? [appearanceEditor(w, () => [cfg.display?.appearance, p.appearance], t('s.js.widgetAppearance'), true)]
         : [...d.options.filter((o) => optionShown(w, d, o)).flatMap((o) => [...(o.section ? [h('h4', { class: 'opt-section' }, o.section)] : []), optionField(w, o)]),
+          ...(w.type === 'obs-deck' ? [obsDeckImageEditor()] : []),
           h('div', { class: 'row', style: { gap: '8px' } }, num('x', t('s.js.col'), 0, gridCols() - 1), num('y', t('s.js.row'), 0, gridRows() - 1),
             num('w', t('s.js.width'), d.minW, gridCols()), num('h', t('s.js.height'), d.minH, gridRows()))])))
+}
+
+function obsDeckImageEditor() {
+  const box = h('div', { class: 'field', id: 'obsDeckImages' }, h('label', {}, 'Key pictures'),
+    h('p', { class: 'hint', style: { margin: '0 0 8px' } }, 'A JPEG, PNG or WEBP (up to 512 KB) replaces a key’s icon or scene thumbnail. Saved at once, the same way as a shortcut picture.'));
+  const list = h('div', {});
+  box.append(list);
+  (async () => {
+    let state = {};
+    try { state = await (await fetch('/api/controls/obs')).json(); } catch (_) {}
+    let images = {};
+    try { images = (await (await fetch('/api/deck-keys')).json()).images || {}; } catch (_) {}
+    const keys = [['record', 'Record'], ['stream', 'Stream']];
+    for (const name of state.scenes || []) keys.push(['scene:' + name, name]);
+    for (const input of state.inputs || []) if (input?.id) keys.push(['input:' + input.id, input.name || input.id]);
+    if (!keys.length) { list.append(h('p', { class: 'hint' }, 'Connect OBS to list the keys, or save a picture after the deck has seen them.')); return; }
+    const row = (key, label) => {
+      const file = h('input', { type: 'file', accept: '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp', style: { display: 'none' }, onchange: async (e) => {
+        const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+        if (f.size > 512 * 1024) { toast('The picture is larger than 512 KB', true); return; }
+        const headers = { 'Content-Type': f.type || 'application/octet-stream' };
+        if (cfgVersion) headers['X-Config-Version'] = cfgVersion;
+        const res = await fetch('/api/settings/deck-key?key=' + encodeURIComponent(key), { method: 'POST', headers, body: f });
+        const j = await res.json().catch(() => ({}));
+        if (j.version) cfgVersion = j.version;
+        if (!res.ok) { toast(j.error || t('s.k.uploadFailed'), true); return; }
+        toast(t('s.k.iconUploaded'));
+        renderInspector();
+      } });
+      return h('div', { class: 'row', style: { gap: '8px', alignItems: 'center', marginTop: '6px' } },
+        h('span', { style: { flex: '1', minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, label),
+        file,
+        h('button', { class: 'btn sm', type: 'button', onclick: () => file.click() }, images[key] ? 'Replace picture' : 'Choose a picture…'),
+        images[key] ? h('button', { class: 'btn sm', type: 'button', onclick: async () => {
+          const headers = {};
+          if (cfgVersion) headers['X-Config-Version'] = cfgVersion;
+          const res = await fetch('/api/settings/deck-key?key=' + encodeURIComponent(key), { method: 'DELETE', headers });
+          const j = await res.json().catch(() => ({}));
+          if (j.version) cfgVersion = j.version;
+          if (!res.ok) { toast(j.error || t('s.k.uploadFailed'), true); return; }
+          renderInspector();
+        } }, t('s.k.remove')) : null);
+    };
+    list.replaceChildren(...keys.map(([key, label]) => row(key, label)));
+  })();
+  return box;
 }
 
 function renderStackWidgetsOption(w, o) {
@@ -6044,9 +6096,10 @@ $('workBuddyAlwaysClear').onclick = () => forgetWorkBuddyAlways(null);
 // ---------------------------------------------------------------- wallpaper (Settings › Display)
 // Uploaded and removed on its own, like a shortcut icon: the agent bumps the settings version, which tells the phones.
 // Each refresh is numbered: an older one that answers late (the first load racing an upload) must not undo a newer one.
-let wallpaperRefresh = 0, wallpaperShown = null;
+let wallpaperRefresh = 0, wallpaperShown = null, wallpaperKindShown = null;
 async function refreshWallpaper() {
   const img = $('wallpaperPreview');
+  const video = $('wallpaperPreviewVideo');
   const mine = ++wallpaperRefresh;
   try {
     const res = await fetch('/api/wallpaper?v=' + Date.now(), { cache: 'no-store' });
@@ -6054,17 +6107,35 @@ async function refreshWallpaper() {
     if (!res.ok) throw new Error();
     const blob = await res.blob();
     if (mine !== wallpaperRefresh) return;
-    if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
-    img.dataset.url = URL.createObjectURL(blob);
-    img.src = img.dataset.url;
-    img.style.display = '';
+    const url = URL.createObjectURL(blob);
+    const isVideo = (blob.type || '').startsWith('video/');
+    wallpaperKindShown = isVideo ? 'video' : 'image';
+    if (isVideo) {
+      img.style.display = 'none';
+      if (video.dataset.url) URL.revokeObjectURL(video.dataset.url);
+      video.dataset.url = url;
+      video.src = url;
+      video.style.display = '';
+    } else {
+      video.pause();
+      video.style.display = 'none';
+      video.removeAttribute('src');
+      if (video.dataset.url) URL.revokeObjectURL(video.dataset.url);
+      video.dataset.url = '';
+      if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+      img.dataset.url = url;
+      img.src = url;
+      img.style.display = '';
+    }
     $('wallpaperRemove').style.display = '';
     wallpaperShown = 'settings-' + mine; // a new address for each picture, which the agent never caches
   } catch (_) {
     if (mine !== wallpaperRefresh) return;
     img.style.display = 'none';
+    if (video) { video.pause(); video.style.display = 'none'; }
     $('wallpaperRemove').style.display = 'none';
     wallpaperShown = null;
+    wallpaperKindShown = null;
   }
   queuePreview();
 }
@@ -6115,7 +6186,7 @@ async function refreshPagePicture(id) {
   entry.failedAt = failed ? Date.now() : 0;
   if (failed) {
     setTimeout(() => {
-      const wanted = cfg?.pages?.some((x) => x.id === id && x.photoBg?.source === 'image');
+      const wanted = cfg?.pages?.some((x) => x.id === id && (x.photoBg?.source === 'image' || x.photoBg?.source === 'video'));
       if (wanted && pagePics.get(id) === entry && pagePictureStale(id)) refreshPagePicture(id);
     }, 5500);
     return;
@@ -6125,9 +6196,10 @@ async function refreshPagePicture(id) {
   entry.shown = url ? 'settings-' + mine : null; // a new address for each picture, which the agent never caches
   // only the picture's row is redrawn, so a slider being dragged next to it is left alone
   const row = $('pagePicRow');
-  if (row && curPage()?.id === id) row.replaceWith(pagePictureRow(curPage()));
+  if (row && curPage()?.id === id) row.replaceWith(pageMediaRow(curPage()));
   queuePreview();
 }
+function pageMediaRow(p) { return p?.photoBg?.source === 'video' ? pageVideoRow(p) : pagePictureRow(p); }
 function pagePictureRow(p) {
   const known = p.id && savedPageIds().has(p.id);
   if (!known) return h('p', { id: 'pagePicRow', class: 'hint', style: { margin: '8px 0 0' } }, t('s.js.photoBgSaveFirst'));
@@ -6146,6 +6218,26 @@ function pagePictureRow(p) {
       entry?.url ? h('button', { class: 'btn sm', type: 'button', onclick: () => sendPagePicture(p.id, 'DELETE') }, t('s.k.remove')) : null),
     h('p', { class: 'hint', style: { margin: '6px 0 0' } }, t('s.js.photoBgImageHint')));
 }
+function pageVideoRow(p) {
+  const known = p.id && savedPageIds().has(p.id);
+  if (!known) return h('p', { id: 'pagePicRow', class: 'hint', style: { margin: '8px 0 0' } }, t('s.js.photoBgSaveFirst'));
+  const entry = pagePics.get(p.id);
+  if (pagePictureStale(p.id)) refreshPagePicture(p.id);
+  const file = h('input', { type: 'file', accept: '.mp4,.webm,video/mp4,video/webm', style: { display: 'none' }, onchange: (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    if (f.size > 60 * 1024 * 1024) { toast(t('s.js.videoTooBig'), true); return; }
+    sendPagePicture(p.id, 'POST', f, f.type || 'video/mp4');
+  } });
+  return h('div', { id: 'pagePicRow' },
+    h('div', { class: 'row', style: { gap: '10px', alignItems: 'center', marginTop: '10px' } },
+      entry?.url ? h('video', { muted: true, loop: true, playsinline: true, autoplay: true, src: entry.url, style: { width: '96px', height: '54px', objectFit: 'cover', borderRadius: '6px', border: '1px solid var(--line)' } }) : null,
+      file,
+      h('button', { class: 'btn sm', type: 'button', onclick: () => file.click() }, t('s.js.photoBgVideoUpload')),
+      entry?.url ? h('button', { class: 'btn sm', type: 'button', onclick: () => sendPagePicture(p.id, 'DELETE') }, t('s.k.remove')) : null),
+    h('p', { class: 'hint', style: { margin: '6px 0 0' } }, t('s.js.photoBgVideoHint')));
+}
 async function sendPagePicture(id, method, body, type) {
   const headers = {};
   if (type) headers['Content-Type'] = type;
@@ -6162,10 +6254,11 @@ async function sendPagePicture(id, method, body, type) {
       if (entry.url) URL.revokeObjectURL(entry.url);
       Object.assign(entry, { url: null, shown: null, failedAt: 0 });
       const row = $('pagePicRow');
-      if (row && curPage()?.id === id) row.replaceWith(pagePictureRow(curPage()));
+      if (row && curPage()?.id === id) row.replaceWith(pageMediaRow(curPage()));
       queuePreview();
     }
-    toast(t(method === 'DELETE' ? 's.js.photoBgImageRemoved' : 's.js.photoBgImageSaved'));
+    const video = curPage()?.photoBg?.source === 'video';
+    toast(t(method === 'DELETE' ? (video ? 's.js.photoBgVideoRemoved' : 's.js.photoBgImageRemoved') : (video ? 's.js.photoBgVideoSaved' : 's.js.photoBgImageSaved')));
   } catch (err) { toast(err.message, true); }
   refreshPagePicture(id);
 }
@@ -6174,7 +6267,10 @@ $('wallpaperUpload').onclick = () => $('wallpaperFile').click();
 $('wallpaperFile').onchange = (e) => {
   const f = e.target.files[0];
   e.target.value = '';
-  if (f) sendWallpaper('POST', f, f.type);
+  if (!f) return;
+  const video = /^video\//.test(f.type) || /\.(mp4|webm)$/i.test(f.name);
+  if (f.size > (video ? 60 : 4) * 1024 * 1024) { toast(t(video ? 's.js.videoTooBig' : 's.js.pictureTooBig'), true); return; }
+  sendWallpaper('POST', f, f.type);
 };
 $('wallpaperRemove').onclick = () => sendWallpaper('DELETE');
 refreshWallpaper();

@@ -77,7 +77,10 @@ body::before {
   filter: blur(var(--wp-blur, 0px));
   pointer-events: none;
 }
-#wallpaper::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, var(--wp-dim, .45)); }
+#wallpaper::after { content: ""; position: absolute; inset: 0; z-index: 1; background: rgba(0, 0, 0, var(--wp-dim, .45)); }
+/* a video wallpaper fills the layer and is never blurred: the dim overlay is the only treatment */
+#wallpaper.is-video { inset: 0; filter: none; background-image: none; }
+#wallpaper video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; z-index: 0; }
 /* the ambient glow would sit under the picture: the album-art tint is not drawn while there is a wallpaper */
 body.has-wallpaper::before { display: none; }
 
@@ -89,7 +92,8 @@ body.has-wallpaper::before { display: none; }
 .page-bg-img { position: absolute; inset: calc(-2 * var(--pb-blur, 0px)); width: calc(100% + 4 * var(--pb-blur, 0px)); height: calc(100% + 4 * var(--pb-blur, 0px));
   object-fit: cover; opacity: 0; transition: opacity 1s ease; filter: blur(var(--pb-blur, 0px)); }
 .page-bg-img.on { opacity: 1; }
-.page-bg-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, var(--pb-dim, .45)); }
+.page-bg-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; filter: none; z-index: 0; }
+.page-bg-dim { position: absolute; inset: 0; z-index: 1; background: rgba(0, 0, 0, var(--pb-dim, .45)); }
 .grid { position: relative; z-index: 1; }
 
 button { font: inherit; color: inherit; background: none; border: 0; }
@@ -1249,6 +1253,38 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .obs-scenes { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-rows: minmax(38px, 1fr); gap: 6px; overflow: hidden; }
 .obs-sc { border: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .05); color: var(--text); border-radius: 10px; font: inherit; font-size: 13px; padding: 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .obs-sc.cur { background: rgba(167, 139, 250, .22); border-color: rgba(167, 139, 250, .55); font-weight: 600; }
+
+/* OBS deck: square keys, picture on top, short label under it. The scene row is the tall one. */
+.obs-deck { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.od-scenes, .od-controls { min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.od-scenes { flex: 1.45; }
+.od-controls { flex: 1; }
+.od-key {
+  position: relative; min-width: 0; min-height: 0; height: 100%;
+  display: flex; flex-direction: column; align-items: stretch; justify-content: stretch;
+  padding: 0; border-radius: 12px; overflow: hidden; color: var(--text);
+  background: rgba(8, 10, 16, .72); border: 1px solid rgba(255, 255, 255, .14);
+}
+.od-face { flex: 1; min-height: 0; display: grid; place-items: center; position: relative; }
+.od-stack { display: grid; width: 100%; height: 100%; }
+.od-stack > * { grid-area: 1 / 1; }
+.od-face svg { width: 42%; height: 42%; }
+.od-face img { width: 100%; height: 100%; object-fit: cover; }
+.od-label, .od-time {
+  flex: none; text-align: center; font-size: 12px; font-weight: 650; letter-spacing: .04em;
+  padding: 4px 6px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: linear-gradient(to top, rgba(0, 0, 0, .72), rgba(0, 0, 0, 0));
+}
+.od-time { position: absolute; top: 6px; right: 6px; padding: 2px 6px; border-radius: 6px; background: rgba(0, 0, 0, .55); }
+.od-key.cur { box-shadow: inset 0 0 0 2px var(--accent, #fcee0a), 0 0 16px color-mix(in srgb, var(--accent, #fcee0a) 55%, transparent); }
+.od-key.live { box-shadow: inset 0 0 0 2px #ff2a6d; animation: od-pulse 1.4s ease-in-out infinite; }
+.od-key.paused { box-shadow: inset 0 0 0 2px var(--warn, #f59e0b); }
+.od-key.muted .od-face { opacity: .72; }
+@keyframes od-pulse { 50% { box-shadow: inset 0 0 0 2px #ff2a6d, 0 0 18px rgba(255, 42, 109, .65); } }
+.od-pop { position: absolute; left: 6px; right: 6px; bottom: 28px; z-index: 2; padding: 8px; border-radius: 8px; background: rgba(0, 0, 0, .82); }
+.od-pop input { width: 100%; }
+@media (prefers-reduced-motion: reduce) { .od-key.live { animation: none; } }
+html.e-ink .od-key.live, body.e-ink .od-key.live { animation: none; }
 .dc-top { display: flex; align-items: center; gap: 6px; }
 .dc-where { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .dc-kind { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }

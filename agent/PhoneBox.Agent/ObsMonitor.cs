@@ -215,6 +215,52 @@ public sealed partial class ObsMonitor(ConfigStore config, ILogger<ObsMonitor> l
     private static Task SendOnce(ClientWebSocket ws, JsonObject msg, CancellationToken ct) =>
         ws.SendAsync(Encoding.UTF8.GetBytes(msg.ToJsonString()), WebSocketMessageType.Text, true, ct);
 
+    private readonly Dictionary<string, (long At, byte[] Bytes)> _shots = new(StringComparer.Ordinal);
+    private readonly Lock _shotGate = new();
+
+    /// <summary>A small JPEG of one program scene (obs-websocket 5 GetSourceScreenshot), or null. Cached a few seconds
+    /// so a deck refreshing its keys does not ask OBS for the same picture on every phone tick. Only a scene the
+    /// connection already listed is accepted.</summary>
+    public async Task<byte[]?> SceneShotAsync(string? scene, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(scene) || !_snap.Connected || !_snap.Scenes.Contains(scene)) return null;
+        lock (_shotGate)
+        {
+            if (_shots.TryGetValue(scene, out var hit) && Environment.TickCount64 - hit.At < 3000) return hit.Bytes;
+        }
+        JsonNode? data;
+        try
+        {
+            data = await Request("GetSourceScreenshot", new JsonObject
+            {
+                ["sourceName"] = scene,
+                ["imageFormat"] = "jpg",
+                ["imageWidth"] = 320,
+                ["imageCompressionQuality"] = 55,
+            }, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch { return null; }
+        var bytes = DecodeShot(data?["imageData"]?.GetValue<string>());
+        if (bytes is null) return null;
+        lock (_shotGate) _shots[scene] = (Environment.TickCount64, bytes);
+        return bytes;
+    }
+
+    /// <summary>OBS returns a base64 JPEG, sometimes as a data URL. Anything else is refused.</summary>
+    internal static byte[]? DecodeShot(string? imageData)
+    {
+        if (string.IsNullOrWhiteSpace(imageData)) return null;
+        var comma = imageData.IndexOf(',');
+        if (imageData.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && comma >= 0)
+            imageData = imageData[(comma + 1)..];
+        byte[] bytes;
+        try { bytes = Convert.FromBase64String(imageData); }
+        catch (FormatException) { return null; }
+        if (bytes.Length is < 3 or > 512 * 1024 || bytes[0] != 0xFF || bytes[1] != 0xD8 || bytes[2] != 0xFF) return null;
+        return bytes;
+    }
+
     private static async Task<JsonNode?> Receive(ClientWebSocket ws, CancellationToken ct)
     {
         var buffer = new byte[16 * 1024];

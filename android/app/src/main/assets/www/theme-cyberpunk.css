@@ -1,0 +1,180 @@
+/* Cyberpunk neon (Settings › Display › Theme). Near-black panels, a yellow primary with cyan and magenta
+   accents, chamfered cards and keys, and a slow glitch on titles. System fonts only: nothing is downloaded.
+   Cards stay translucent so a dimmed video behind the page still reads.
+   The glitch is a compositor transform. Remove animations (prefers-reduced-motion) and e-ink turn it off,
+   and drop the glow, the same way the video background pauses. */
+
+html[data-theme="cyberpunk"] {
+  /* primary neon: yellow until applyDisplay substitutes the chosen accent (and its rgb, for the glows) */
+  --neon: #fcee0a;
+  --neon-rgb: 252, 238, 10;
+  --neon-cyan: #00f0ff;
+  --neon-mag: #ff2bd6;
+  --bg: #07060b;
+  --card-rgb: 10, 8, 18;
+  --card-alpha: .55;
+  --card-hi: rgba(var(--neon-rgb), .1);
+  --line: rgba(var(--neon-rgb), .72);
+  --text: #f4f6ff;
+  --muted: #9aa4c7;
+  --dim: #6c7594;
+  --cpu: var(--neon);
+  --gpu: #00f0ff;
+  --ram: #ff2bd6;
+  --swap: #ff7ad9;
+  --net: #00f0ff;
+  --up: #7af6ff;
+  --ok: #39ff14;
+  --warn: var(--neon);
+  --err: #ff2a6d;
+  --info: #00f0ff;
+  --ping: #00f0ff;
+  --gputemp: #ffb020;
+  --hotspot: #ff2a6d;
+  --gpupower: var(--neon);
+  --gpuclock: #00f0ff;
+  --cputemp: #ff2bd6;
+  --cpupower: var(--neon);
+  --ambient: 252, 238, 10;
+  --cyber-face: "Arial Narrow", "Roboto Condensed", "Segoe UI", Roboto, system-ui, sans-serif;
+}
+
+html[data-theme="cyberpunk"] body {
+  background: #07060b;
+}
+
+html[data-theme="cyberpunk"] .w-title,
+html[data-theme="cyberpunk"] .t-label,
+html[data-theme="cyberpunk"] .q-label,
+html[data-theme="cyberpunk"] .s-label,
+html[data-theme="cyberpunk"] .obs-pill b,
+html[data-theme="cyberpunk"] .deck-channel-name {
+  font-family: var(--cyber-face);
+  font-stretch: condensed;
+  font-weight: 700;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+html[data-theme="cyberpunk"] .w-title {
+  position: relative;
+  color: var(--neon);
+  text-shadow: 0 0 8px rgba(var(--neon-rgb), .65);
+}
+
+/* a cheap glitch: two compositor frames, then a long hold. Titles only. */
+@keyframes pb-cyber-glitch {
+  0%, 88%, 100% { transform: none; }
+  90% { transform: translateX(-1px); }
+  94% { transform: translateX(1px); }
+}
+html[data-theme="cyberpunk"] .w-title {
+  animation: pb-cyber-glitch 6.5s steps(1, end) infinite;
+}
+html[data-theme="cyberpunk"] .w-title::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 0; bottom: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, .35) 2px 3px);
+  opacity: .55;
+}
+
+html[data-theme="cyberpunk"] .w.card {
+  background: rgba(8, 6, 14, .55);
+  border: 1px solid rgba(var(--neon-rgb), .78);
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 240, 255, .35), inset 0 0 18px rgba(0, 240, 255, .06);
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  filter: drop-shadow(0 0 6px rgba(var(--neon-rgb), .35));
+}
+
+html[data-theme="cyberpunk"] .key {
+  border-radius: 0;
+  border: 1px solid rgba(0, 240, 255, .75);
+  background: linear-gradient(155deg, rgba(var(--neon-rgb), .18), rgba(255, 43, 214, .1) 70%);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  filter: drop-shadow(0 0 5px rgba(0, 240, 255, .4));
+}
+html[data-theme="cyberpunk"] .key .k-label {
+  font-family: var(--cyber-face);
+  font-stretch: condensed;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--neon);
+}
+html[data-theme="cyberpunk"] .key:active {
+  filter: drop-shadow(0 0 8px rgba(var(--neon-rgb), .8)) brightness(1.2);
+}
+
+/* OBS deck: scenes, mixer channels, record and stream */
+html[data-theme="cyberpunk"] .obs-pill,
+html[data-theme="cyberpunk"] .obs-sc,
+html[data-theme="cyberpunk"] .deck-button,
+html[data-theme="cyberpunk"] .deck-hold,
+html[data-theme="cyberpunk"] .deck-channel {
+  border-radius: 0;
+  border-color: rgba(0, 240, 255, .55);
+  background: rgba(8, 6, 16, .5);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  font-family: var(--cyber-face);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+html[data-theme="cyberpunk"] .obs-sc.cur,
+html[data-theme="cyberpunk"] .deck-button.selected,
+html[data-theme="cyberpunk"] .deck-button[aria-pressed="true"],
+html[data-theme="cyberpunk"] .deck-hold.held {
+  border-color: var(--neon);
+  background: rgba(var(--neon-rgb), .16);
+  color: var(--neon);
+  box-shadow: inset 0 0 12px rgba(var(--neon-rgb), .2);
+}
+html[data-theme="cyberpunk"] .obs-pill.live.on {
+  border-color: #ff2bd6;
+  background: rgba(255, 43, 214, .16);
+  box-shadow: inset 0 0 12px rgba(255, 43, 214, .25);
+}
+html[data-theme="cyberpunk"] .obs-pill.rec.on {
+  border-color: #ff2a6d;
+  background: rgba(255, 42, 109, .16);
+}
+html[data-theme="cyberpunk"] .obs-pill.on .obs-led {
+  background: var(--neon);
+  box-shadow: 0 0 10px rgba(var(--neon-rgb), .85);
+}
+html[data-theme="cyberpunk"] .obs-scene b {
+  color: #00f0ff;
+  font-family: var(--cyber-face);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+html[data-theme="cyberpunk"] .deck-meter,
+html[data-theme="cyberpunk"] .track {
+  background: rgba(0, 240, 255, .12);
+}
+html[data-theme="cyberpunk"] .od-key {
+  border-color: rgba(0, 240, 255, .45);
+  background: rgba(8, 6, 16, .62);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+html[data-theme="cyberpunk"] .od-key.cur {
+  box-shadow: inset 0 0 0 2px var(--neon), 0 0 16px rgba(var(--neon-rgb), .55);
+}
+html[data-theme="cyberpunk"] .od-label { color: var(--neon); letter-spacing: .08em; text-transform: uppercase; }
+html[data-theme="cyberpunk"] .deck-meter i,
+html[data-theme="cyberpunk"] .track i {
+  background: var(--neon);
+  box-shadow: 0 0 8px rgba(var(--neon-rgb), .55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="cyberpunk"] .w-title { animation: none; text-shadow: none; }
+  html[data-theme="cyberpunk"] .w-title::after { display: none; }
+  html[data-theme="cyberpunk"] .w.card,
+  html[data-theme="cyberpunk"] .key { filter: none; }
+}
+html.e-ink[data-theme="cyberpunk"] .w-title { animation: none; text-shadow: none; }
+html.e-ink[data-theme="cyberpunk"] .w-title::after { display: none; }
+html.e-ink[data-theme="cyberpunk"] .w.card,
+html.e-ink[data-theme="cyberpunk"] .key { filter: none; box-shadow: none; }
