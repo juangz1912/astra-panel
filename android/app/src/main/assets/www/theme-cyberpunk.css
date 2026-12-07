@@ -5,34 +5,36 @@
    and drop the glow, the same way the video background pauses. */
 
 html[data-theme="cyberpunk"] {
+  /* primary neon: yellow until applyDisplay substitutes the chosen accent (and its rgb, for the glows) */
   --neon: #fcee0a;
+  --neon-rgb: 252, 238, 10;
   --neon-cyan: #00f0ff;
   --neon-mag: #ff2bd6;
   --bg: #07060b;
   --card-rgb: 10, 8, 18;
   --card-alpha: .55;
-  --card-hi: rgba(252, 238, 10, .1);
-  --line: rgba(252, 238, 10, .72);
+  --card-hi: rgba(var(--neon-rgb), .1);
+  --line: rgba(var(--neon-rgb), .72);
   --text: #f4f6ff;
   --muted: #9aa4c7;
   --dim: #6c7594;
-  --cpu: #fcee0a;
+  --cpu: var(--neon);
   --gpu: #00f0ff;
   --ram: #ff2bd6;
   --swap: #ff7ad9;
   --net: #00f0ff;
   --up: #7af6ff;
   --ok: #39ff14;
-  --warn: #fcee0a;
+  --warn: var(--neon);
   --err: #ff2a6d;
   --info: #00f0ff;
   --ping: #00f0ff;
   --gputemp: #ffb020;
   --hotspot: #ff2a6d;
-  --gpupower: #fcee0a;
+  --gpupower: var(--neon);
   --gpuclock: #00f0ff;
   --cputemp: #ff2bd6;
-  --cpupower: #fcee0a;
+  --cpupower: var(--neon);
   --ambient: 252, 238, 10;
   --cyber-face: "Arial Narrow", "Roboto Condensed", "Segoe UI", Roboto, system-ui, sans-serif;
 }
@@ -57,7 +59,7 @@ html[data-theme="cyberpunk"] .deck-channel-name {
 html[data-theme="cyberpunk"] .w-title {
   position: relative;
   color: var(--neon);
-  text-shadow: 0 0 8px rgba(252, 238, 10, .65);
+  text-shadow: 0 0 8px rgba(var(--neon-rgb), .65);
 }
 
 /* a cheap glitch: two compositor frames, then a long hold. Titles only. */
@@ -80,17 +82,17 @@ html[data-theme="cyberpunk"] .w-title::after {
 
 html[data-theme="cyberpunk"] .w.card {
   background: rgba(8, 6, 14, .55);
-  border: 1px solid rgba(252, 238, 10, .78);
+  border: 1px solid rgba(var(--neon-rgb), .78);
   border-radius: 0;
   box-shadow: inset 0 0 0 1px rgba(0, 240, 255, .35), inset 0 0 18px rgba(0, 240, 255, .06);
   clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
-  filter: drop-shadow(0 0 6px rgba(252, 238, 10, .35));
+  filter: drop-shadow(0 0 6px rgba(var(--neon-rgb), .35));
 }
 
 html[data-theme="cyberpunk"] .key {
   border-radius: 0;
   border: 1px solid rgba(0, 240, 255, .75);
-  background: linear-gradient(155deg, rgba(252, 238, 10, .18), rgba(255, 43, 214, .1) 70%);
+  background: linear-gradient(155deg, rgba(var(--neon-rgb), .18), rgba(255, 43, 214, .1) 70%);
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
   filter: drop-shadow(0 0 5px rgba(0, 240, 255, .4));
 }
@@ -99,10 +101,10 @@ html[data-theme="cyberpunk"] .key .k-label {
   font-stretch: condensed;
   text-transform: uppercase;
   letter-spacing: .08em;
-  color: #fcee0a;
+  color: var(--neon);
 }
 html[data-theme="cyberpunk"] .key:active {
-  filter: drop-shadow(0 0 8px rgba(252, 238, 10, .8)) brightness(1.2);
+  filter: drop-shadow(0 0 8px rgba(var(--neon-rgb), .8)) brightness(1.2);
 }
 
 /* OBS deck: scenes, mixer channels, record and stream */
@@ -123,10 +125,10 @@ html[data-theme="cyberpunk"] .obs-sc.cur,
 html[data-theme="cyberpunk"] .deck-button.selected,
 html[data-theme="cyberpunk"] .deck-button[aria-pressed="true"],
 html[data-theme="cyberpunk"] .deck-hold.held {
-  border-color: #fcee0a;
-  background: rgba(252, 238, 10, .16);
-  color: #fcee0a;
-  box-shadow: inset 0 0 12px rgba(252, 238, 10, .2);
+  border-color: var(--neon);
+  background: rgba(var(--neon-rgb), .16);
+  color: var(--neon);
+  box-shadow: inset 0 0 12px rgba(var(--neon-rgb), .2);
 }
 html[data-theme="cyberpunk"] .obs-pill.live.on {
   border-color: #ff2bd6;
@@ -138,8 +140,8 @@ html[data-theme="cyberpunk"] .obs-pill.rec.on {
   background: rgba(255, 42, 109, .16);
 }
 html[data-theme="cyberpunk"] .obs-pill.on .obs-led {
-  background: #fcee0a;
-  box-shadow: 0 0 10px rgba(252, 238, 10, .85);
+  background: var(--neon);
+  box-shadow: 0 0 10px rgba(var(--neon-rgb), .85);
 }
 html[data-theme="cyberpunk"] .obs-scene b {
   color: #00f0ff;
@@ -153,8 +155,8 @@ html[data-theme="cyberpunk"] .track {
 }
 html[data-theme="cyberpunk"] .deck-meter i,
 html[data-theme="cyberpunk"] .track i {
-  background: #fcee0a;
-  box-shadow: 0 0 8px rgba(252, 238, 10, .55);
+  background: var(--neon);
+  box-shadow: 0 0 8px rgba(var(--neon-rgb), .55);
 }
 
 @media (prefers-reduced-motion: reduce) {

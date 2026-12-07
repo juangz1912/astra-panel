@@ -3970,13 +3970,22 @@ export function applyDisplay() {
   applyEInk(d.eInk === true);
   // the default teal accent was picked for the default look; the instrument theme keeps its signal orange unless the
   // user chose a colour of their own (#1260)
-  // and the terminal theme its phosphor green
+  // and the terminal theme its phosphor green. Cyberpunk keeps its yellow the same way, and that yellow is --neon:
+  // a chosen accent replaces it (titles, card rims, selected deck keys, glows). Cyan and magenta stay in the stylesheet.
   const stock = !d.accent || d.accent.toLowerCase() === '#2dd4bf';
   const accent = (theme === 'instrument' || theme === 'terminal' || theme === 'cyberpunk') && stock ? null : hexToRgb(d.accent);
   const before = DEFAULT_AMBIENT;
   const beforeTint = artTint;
   DEFAULT_AMBIENT = accent || (theme === 'instrument' ? '255, 106, 43' : theme === 'terminal' ? '51, 255, 102' : theme === 'cyberpunk' ? '252, 238, 10' : '45, 212, 191');
   document.documentElement.style.setProperty('--accent', `rgb(${DEFAULT_AMBIENT})`);
+  const rootStyle = document.documentElement.style;
+  if (theme === 'cyberpunk' && accent) {
+    rootStyle.setProperty('--neon', `rgb(${accent})`);
+    rootStyle.setProperty('--neon-rgb', accent);
+  } else {
+    rootStyle.removeProperty('--neon');
+    rootStyle.removeProperty('--neon-rgb');
+  }
   artTint = d.artTint !== false;
   if (before !== DEFAULT_AMBIENT || beforeTint !== artTint || !artTint) setAmbient(artTint ? currentArtColor : null);
   applyWallpaper(d.wallpaper);
