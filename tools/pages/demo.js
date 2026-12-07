@@ -119,12 +119,12 @@
   const shownWidgets = (c) => widgets({ ...c, pages: (c.pages || []).filter((p) => p.enabled !== false) });
   // like PhotoFrame.Shown: a photos widget on an enabled page, or a page with a photo background from the Photo frame's
   // pictures turned on (a page's own picture needs no photos)
-  const photosOn = (c) => shownWidgets(c).some((w) => w.type === 'photos') || (c.pages || []).some((p) => p.enabled !== false && p.photoBg?.enabled && p.photoBg.source !== 'image');
+  const photosOn = (c) => shownWidgets(c).some((w) => w.type === 'photos') || (c.pages || []).some((p) => p.enabled !== false && p.photoBg?.enabled && p.photoBg.source !== 'image' && p.photoBg.source !== 'video');
   // like AgentConfig's normalizer: dim 0-90 (45 when unset), blur 0-20 (0), an unknown source reads as "photos", and
   // off is dropped unless the source is the page's own picture (kept, so turning it on again brings it back)
   const clampInt = (v, def, max) => Number.isFinite(+v) && v !== null && v !== '' ? Math.min(max, Math.max(0, Math.trunc(+v))) : def;
-  const photoBgFor = (pb) => pb && (pb.enabled || pb.source === 'image') ? { enabled: !!pb.enabled, dim: clampInt(pb.dim, 45, 90),
-    blur: clampInt(pb.blur, 0, 20), source: pb.source === 'image' ? 'image' : 'photos' } : null;
+  const photoBgFor = (pb) => pb && (pb.enabled || pb.source === 'image' || pb.source === 'video') ? { enabled: !!pb.enabled, dim: clampInt(pb.dim, 45, 90),
+    blur: clampInt(pb.blur, 0, 20), source: pb.source === 'image' ? 'image' : pb.source === 'video' ? 'video' : 'photos' } : null;
   // a saved config without a Discord section keeps the simulated connection; an explicit enabled: false turns it off
   const dcOn = (c) => c.discord?.enabled !== false;
   // like ControlDeck.EqualizerShown: an Equalizer widget on an enabled page with its control option ticked
@@ -172,12 +172,13 @@
       // wallpaperRev: the agent sets it while a wallpaper is uploaded; the demo serves no picture, so a config that
       // sets it also needs /agent/api/wallpaper mocked (see wallpaper.spec.js)
       wallpaperRev: c.wallpaperRev ?? null,
+      wallpaperKind: c.wallpaperKind === 'video' ? 'video' : undefined,
       pages: (c.pages || []).map((p) => ({ id: p.id, title: p.title, icon: p.icon, enabled: p.enabled !== false, idleSec: p.idleSec ?? null, appearance: p.appearance ?? null,
         // like AgentConfig.ToPublic: the page's photo background options, without the folder (that stays with the agent)
         photoBg: photoBgFor(p.photoBg),
         // pictureRev: the agent sets it while the page has its own uploaded picture and uses it; the demo serves no
         // picture, so a config that sets it also needs /agent/api/wallpaper?page= mocked (see page-picture.spec.js)
-        pictureRev: photoBgFor(p.photoBg)?.enabled && p.photoBg.source === 'image' ? p.pictureRev ?? null : null,
+        pictureRev: photoBgFor(p.photoBg)?.enabled && (p.photoBg.source === 'image' || p.photoBg.source === 'video') ? p.pictureRev ?? null : null,
         // like AgentConfig.ToPublic: a page's own upright layout, and each widget's place on it
         upright: p.upright === true ? true : undefined,
         widgets: (p.widgets || []).map((w) => ({ id: w.id, type: w.type, x: w.x, y: w.y, w: w.w, h: w.h, appearance: w.appearance ?? null,

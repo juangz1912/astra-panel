@@ -36,7 +36,7 @@ public sealed class PagePictureTests : IDisposable
     {
         var cfg = Config("""
             {"pages":[
-              {"id":"a","title":"A","widgets":[],"photoBg":{"enabled":true,"dim":200,"blur":50,"source":"video"}},
+              {"id":"a","title":"A","widgets":[],"photoBg":{"enabled":true,"dim":200,"blur":50,"source":"nope"}},
               {"id":"b","title":"B","widgets":[],"photoBg":{"enabled":true,"dim":-5,"blur":-1,"source":"image"}},
               {"id":"c","title":"C","widgets":[],"photoBg":{"enabled":true}},
               {"id":"d","title":"D","widgets":[],"photoBg":{"enabled":false,"source":"image","blur":5}},
@@ -68,6 +68,8 @@ public sealed class PagePictureTests : IDisposable
         Assert.False(new PhotoFrame(cfg, Microsoft.Extensions.Logging.Abstractions.NullLogger<PhotoFrame>.Instance).Shown());
         var photos = Config("""{"pages":[{"id":"a","title":"A","widgets":[],"photoBg":{"enabled":true}}]}""");
         Assert.True(new PhotoFrame(photos, Microsoft.Extensions.Logging.Abstractions.NullLogger<PhotoFrame>.Instance).Shown());
+        var video = Config("""{"pages":[{"id":"a","title":"A","widgets":[],"photoBg":{"enabled":true,"source":"video"}}]}""");
+        Assert.False(new PhotoFrame(video, Microsoft.Extensions.Logging.Abstractions.NullLogger<PhotoFrame>.Instance).Shown());
     }
 
     [Fact]
