@@ -142,10 +142,13 @@ public sealed class AgentConfig
     /// <param name="standbyForPhone">Whether an ignored or unselected USB phone should use standby mode.</param>
     /// <param name="bridgeExists">Whether this computer has a phone bridge at all (null uses the platform default).</param>
     /// <param name="pagePicture">A page's own uploaded picture revision by page id (null without one), sent as text like
-    /// <paramref name="wallpaperRev"/>; asked only for a page whose photo background uses its own picture.</param>
+    /// <paramref name="wallpaperRev"/>; asked only for a page whose photo background uses its own picture or video.</param>
+    /// <param name="wallpaperKind">"video" when the uploaded wallpaper is an MP4 or WebM; omitted for a still.</param>
+    /// <param name="pageMedia">"image" or "video" for a page's uploaded file (null without one). A video revision is
+    /// sent only when the file is a video, and a picture revision only when it is not.</param>
     public object ToPublic(string? deviceId = null, Func<Shortcut, (long? Rev, bool Upload)>? shortcutIcon = null,
         long? wallpaperRev = null, bool standbyForPhone = false, bool? bridgeExists = null,
-        Func<string, long?>? pagePicture = null) => new
+        Func<string, long?>? pagePicture = null, string? wallpaperKind = null, Func<string, string?>? pageMedia = null) => new
     {
         weather = Weather,
         codexBar = CodexBar,
@@ -154,11 +157,17 @@ public sealed class AgentConfig
         // this device's own home page (Settings › Phones), when it has one among the pages it shows
         homePage = HomePageFor(deviceId),
         wallpaperRev = wallpaperRev?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        wallpaperKind = wallpaperKind == "video" ? "video" : null,
         pages = PagesFor(deviceId).Select(p => new
         {
             p.Id, p.Title, p.Icon, p.Enabled, p.IdleSec, p.Appearance, p.PhotoBg, p.Upright,
-            // the page's own picture (photo background "A picture for this page"): its revision goes in the address
-            pictureRev = p.PhotoBg is { Enabled: true, Source: PhotoBgConfig.ImageSource } && pagePicture?.Invoke(p.Id) is { } pictureRev
+            // the page's own picture or video: its revision goes in the address. A still is not served as a video,
+            // and a video is not served as a still, so a mismatched upload keeps the wallpaper behind the page.
+            pictureRev = p.PhotoBg is { Enabled: true } bg
+                && (bg.Source == PhotoBgConfig.VideoSource
+                    ? pageMedia?.Invoke(p.Id) == "video"
+                    : bg.Source == PhotoBgConfig.ImageSource && pageMedia?.Invoke(p.Id) is not "video")
+                && pagePicture?.Invoke(p.Id) is { } pictureRev
                 ? pictureRev.ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
             widgets = (p.Widgets ?? []).Select(w => new
             {
@@ -387,7 +396,7 @@ public sealed class DisplayConfig
     /// page holds more widgets. Off by default: turning it on changes how an arranged tablet looks.
     /// </summary>
     public bool TabletRows { get; set; }
-    /// <summary>default, amoled, midnight, warm, graphite, white, instrument or terminal.</summary>
+    /// <summary>default, amoled, midnight, warm, graphite, white, instrument, terminal or cyberpunk.</summary>
     public string Theme { get; set; } = "default";
     /// <summary>Reduce motion and fast widget refreshes on e-ink displays.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
@@ -766,21 +775,22 @@ public sealed class PageConfig
 }
 
 /// <summary>
-/// A dimmed photo behind one page's widgets: the Photo frame's pictures (Settings › General › Photo frame), changing
-/// every minute, or one picture uploaded for this page only (<see cref="PagePictures"/>).
+/// A dimmed photo or video behind one page's widgets: the Photo frame's pictures (Settings › General › Photo frame),
+/// changing every minute, one picture uploaded for this page only, or one short video (<see cref="PagePictures"/>).
 /// Only what the panel draws goes to the phone: whether it is on, which source and how dark; the folder stays on this computer.
 /// </summary>
 public sealed class PhotoBgConfig
 {
     public const string PhotosSource = "photos";
     public const string ImageSource = "image";
+    public const string VideoSource = "video";
 
     public bool Enabled { get; set; }
-    /// <summary>How dark the photo is, 0–90 % (45 when unset), like the wallpaper's dim.</summary>
+    /// <summary>How dark the photo or video is, 0–90 % (45 when unset), like the wallpaper's dim.</summary>
     public int Dim { get; set; } = 45;
-    /// <summary>How much the photo is blurred, 0–20 px (none when unset), like the wallpaper's blur.</summary>
+    /// <summary>How much the photo is blurred, 0–20 px (none when unset), like the wallpaper's blur. A video is not blurred.</summary>
     public int Blur { get; set; }
-    /// <summary>"photos" (the Photo frame's pictures, the default) or "image" (this page's own uploaded picture).</summary>
+    /// <summary>"photos" (the Photo frame's pictures, the default), "image" (this page's own picture) or "video".</summary>
     public string Source { get; set; } = PhotosSource;
 }
 
@@ -1294,7 +1304,7 @@ public sealed partial class ConfigStore(string path)
         c.Display ??= new();
         c.Display.Appearance?.Normalize();
         c.Display.WidgetFill = Math.Clamp(c.Display.WidgetFill, 0, 100);
-        c.Display.Theme = c.Display.Theme is "amoled" or "midnight" or "warm" or "graphite" or "white" or "instrument" or "terminal" ? c.Display.Theme : "default";
+        c.Display.Theme = c.Display.Theme is "amoled" or "midnight" or "warm" or "graphite" or "white" or "instrument" or "terminal" or "cyberpunk" ? c.Display.Theme : "default";
         c.Display.Hour12 = Hour12JsonConverter.Normalize(c.Display.Hour12);
         c.Display.WeekStart = c.Display.WeekStart is "auto" or "sunday" ? c.Display.WeekStart : "monday";
         c.Display.PageBar = c.Display.PageBar is "dots" or "auto" or "bar" or "hidden" ? c.Display.PageBar : "dots";
@@ -1596,9 +1606,14 @@ public sealed partial class ConfigStore(string path)
             {
                 photoBg.Dim = Math.Clamp(photoBg.Dim, 0, 90);
                 photoBg.Blur = Math.Clamp(photoBg.Blur, 0, 20);
-                photoBg.Source = photoBg.Source == PhotoBgConfig.ImageSource ? PhotoBgConfig.ImageSource : PhotoBgConfig.PhotosSource;
-                // turned off, a page's own picture keeps its choice (its picture stays on disk), so turning it on brings it back
-                if (!photoBg.Enabled && photoBg.Source != PhotoBgConfig.ImageSource) p.PhotoBg = null;
+                photoBg.Source = photoBg.Source switch
+                {
+                    PhotoBgConfig.ImageSource => PhotoBgConfig.ImageSource,
+                    PhotoBgConfig.VideoSource => PhotoBgConfig.VideoSource,
+                    _ => PhotoBgConfig.PhotosSource,
+                };
+                // turned off, a page's own picture or video keeps its choice (the file stays on disk), so turning it on brings it back
+                if (!photoBg.Enabled && photoBg.Source is not (PhotoBgConfig.ImageSource or PhotoBgConfig.VideoSource)) p.PhotoBg = null;
             }
             var originalId = p.Id;
             p.Id = reservedPages.TryGetValue(p, out var reservedPage)

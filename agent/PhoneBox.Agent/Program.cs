@@ -1393,14 +1393,18 @@ app.MapGet("/api/config", (ConfigStore cfg, HttpRequest req, ShortcutIconUploads
         version = cfg.Version.ToString(),
         config = settings.ToPublic(req.Headers["X-PhoneBox-Device"].ToString(),
             s => icons.Revision(s.Id) is { } up ? (up, true) : (ShortcutIcons.Revision(s), false), wallpaper.Revision(), standby,
-            pagePicture: pagePictures.Revision)
+            pagePicture: pagePictures.Revision, wallpaperKind: wallpaper.MediaKind(), pageMedia: pagePictures.MediaKind)
     });
 });
 
-// The panel's wallpaper (Settings › Display), or with ?page=<id> that page's own picture (its photo background's "A
-// picture for this page", Settings › Pages). The panel asks with ?v=<revision>, so the picture may be kept for good.
+// The panel's wallpaper (Settings › Display), or with ?page=<id> that page's own picture or video (its photo
+// background, Settings › Pages). The panel asks with ?v=<revision>, so the file may be kept for good.
 app.MapGet("/api/wallpaper", (WallpaperStore wallpaper, PagePictures pagePictures, ConfigStore cfg, HttpResponse res, string? v, string? page) =>
     WallpaperFile(wallpaper, pagePictures, cfg, res, v, page));
+// The same file when it is a video. The phone's WebView caches this path by revision (LOAD_NO_CACHE would otherwise
+// download it on every panel reload). A still stored at the same place is not served here.
+app.MapGet("/api/page-video", (WallpaperStore wallpaper, PagePictures pagePictures, ConfigStore cfg, HttpResponse res, string? v, string? page) =>
+    WallpaperFile(wallpaper, pagePictures, cfg, res, v, page, videosOnly: true));
 // Uploading and removing it: under /api/settings, so local only like the rest of the settings API. The version bump
 // tells connected phones to load the config, and with it the new revision. A page picture needs a saved page.
 app.MapPost("/api/settings/wallpaper", (HttpRequest req, ConfigStore cfg, WallpaperStore wallpaper, PagePictures pagePictures, string? page) =>
@@ -1755,19 +1759,71 @@ public partial class Program
 
     internal const string UnknownPage = "Unknown page (save it once first)";
 
-    /// <summary>GET /api/wallpaper: the wallpaper, or a saved page's own picture; 404 when there is none.</summary>
+    /// <summary>GET /api/wallpaper, or GET /api/page-video when <paramref name="videosOnly"/>: the wallpaper, or a saved
+    /// page's own picture or video; 404 when there is none (and when a still is asked for as a video).</summary>
     internal static IResult WallpaperFile(WallpaperStore wallpaper, PagePictures pagePictures, ConfigStore cfg,
-        HttpResponse res, string? v, string? page)
+        HttpResponse res, string? v, string? page, bool videosOnly = false)
     {
         var found = page is null ? wallpaper.Read()
             : cfg.Get().Pages.Any(p => p.Id == page) ? pagePictures.Read(page) : null;
         if (found is null) return Results.NotFound();
+        var (bytes, contentType) = found.Value;
+        if (videosOnly && !contentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase)) return Results.NotFound();
         // kept for good only when these very bytes are the revision asked for (the revision is their hash): an upload
-        // between the config and this request must not leave the new picture cached under the old revision's address
-        res.Headers.CacheControl = v == WallpaperStore.ContentRevision(found.Value.Bytes).ToString(System.Globalization.CultureInfo.InvariantCulture)
+        // between the config and this request must not leave the new file cached under the old revision's address
+        res.Headers.CacheControl = v == WallpaperStore.ContentRevision(bytes).ToString(System.Globalization.CultureInfo.InvariantCulture)
             ? "private, max-age=31536000, immutable" : "no-store";
         res.Headers.XContentTypeOptions = "nosniff";
-        return Results.File(found.Value.Bytes, found.Value.ContentType);
+        if (!contentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase))
+            return Results.File(bytes, contentType);
+        res.Headers.AcceptRanges = "bytes";
+        if (!res.HttpContext.Request.Headers.TryGetValue("Range", out var raw) || raw.Count == 0
+            || !raw.ToString().Trim().StartsWith("bytes=", StringComparison.OrdinalIgnoreCase))
+            return Results.File(bytes, contentType);
+        return TryVideoSlice(raw.ToString().Trim(), bytes.Length, out var start, out var length)
+            ? new VideoSliceResult(bytes, start, length, contentType)
+            : Results.StatusCode(StatusCodes.Status416RangeNotSatisfiable);
+    }
+
+    /// <summary>One <c>bytes=</c> range into <paramref name="total"/>. False when it starts past the end or is not a
+    /// single range (the caller answers 416).</summary>
+    private static bool TryVideoSlice(string header, int total, out int start, out int length)
+    {
+        start = 0;
+        length = 0;
+        if (total <= 0) return false;
+        var span = header.AsSpan(6);
+        var dash = span.IndexOf('-');
+        if (dash < 0 || span[(dash + 1)..].Contains(',')) return false;
+        if (dash == 0)
+        {
+            if (!int.TryParse(span[1..], out var tail) || tail <= 0) return false;
+            length = Math.Min(tail, total);
+            start = total - length;
+            return true;
+        }
+        if (!int.TryParse(span[..dash], out start) || start < 0 || start >= total) return false;
+        var endText = span[(dash + 1)..];
+        var end = endText.IsEmpty ? total - 1 : int.TryParse(endText, out var parsed) ? parsed : -1;
+        if (end < start) return false;
+        if (end >= total) end = total - 1;
+        length = end - start + 1;
+        return true;
+    }
+
+    /// <summary>A byte range of a video, with the status a player expects. The cache headers are already on the response.</summary>
+    private sealed class VideoSliceResult(byte[] bytes, int start, int length, string contentType) : IResult
+    {
+        public Task ExecuteAsync(HttpContext httpContext)
+        {
+            var res = httpContext.Response;
+            res.StatusCode = StatusCodes.Status206PartialContent;
+            res.ContentType = contentType;
+            res.ContentLength = length;
+            res.Headers.ContentRange = $"bytes {start}-{start + length - 1}/{bytes.Length}";
+            res.Headers.AcceptRanges = "bytes";
+            return res.Body.WriteAsync(bytes.AsMemory(start, length)).AsTask();
+        }
     }
 
     /// <summary>
@@ -1781,14 +1837,14 @@ public partial class Program
         if (PageGone()) return Results.NotFound(new { error = UnknownPage });
         var configVersion = req.Headers["X-Config-Version"].ToString();
         if (cfg.VersionConflict(configVersion)) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
-        var bytes = await WallpaperStore.ReadBounded(req.Body);
+        var bytes = await WallpaperStore.ReadBounded(req.Body, WallpaperStore.MaxVideoBytes);
         lock (IconCommit)
         {
             if (cfg.VersionConflict(configVersion)) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
             if (PageGone()) return Results.NotFound(new { error = UnknownPage });
             long? Revision() => page is null ? wallpaper.Revision() : pagePictures.Revision(page);
             var before = Revision();
-            if ((page is null ? wallpaper.Save(bytes) : pagePictures.Save(page, bytes)) is { } err)
+            if ((page is null ? wallpaper.Save(bytes, WallpaperStore.MaxVideoBytes) : pagePictures.Save(page, bytes, WallpaperStore.MaxVideoBytes)) is { } err)
             {
                 // a save that failed halfway can still have changed the picture served: the panels must hear of it
                 if (Revision() == before) return Results.BadRequest(new { error = err });

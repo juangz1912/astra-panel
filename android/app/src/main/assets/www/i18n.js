@@ -633,6 +633,7 @@
       's.display.widgetFill': 'Widget background fill',
       's.display.theme.instrument': 'Instrument',
       's.display.theme.terminal': 'Terminal',
+      's.display.theme.cyberpunk': 'Cyberpunk neon',
       's.display.accent': 'Accent colour',
       's.display.artTint': 'Tint the background with the album art',
       's.display.orientation': 'Orientation',

@@ -2245,8 +2245,8 @@ export function buildLayout() {
     sec.classList.toggle('has-glass', glass);
     // a page's own picture (photo background "A picture for this page"): drawn once, dimmed, over the wallpaper.
     // Without an uploaded picture nothing is drawn, so the page keeps the wallpaper behind every page.
-    if (p.photoBg?.enabled && p.photoBg.source === 'image') {
-      if (p.pictureRev != null) sec.prepend(pagePicture(p));
+    if (p.photoBg?.enabled && (p.photoBg.source === 'image' || p.photoBg.source === 'video')) {
+      if (p.pictureRev != null) sec.prepend(p.photoBg.source === 'video' ? pageVideo(p) : pagePicture(p));
     // a page's photo background (Settings › Pages): a dimmed picture from the Photo frame's folder behind the
     // widgets; the layers crossfade like the Photo frame widget does
     } else if (p.photoBg?.enabled) {
@@ -2405,6 +2405,42 @@ function pagePicture(p) {
   };
   img.src = url;
   return bg;
+}
+
+// A page's own video: the same shade as the picture, and no blur (a filter on a decoded frame is expensive, and a
+// short loop is already soft). Playback is started and stopped by syncBackgroundMedia.
+function pageVideo(p) {
+  const dim = pageBgDim(p.photoBg);
+  const bg = h('div', 'page-bg');
+  const video = document.createElement('video');
+  video.className = 'page-bg-video';
+  prepareBackgroundVideo(video);
+  const shade = h('div', 'page-bg-dim');
+  shade.style.setProperty('--pb-dim', String(dim / 100));
+  bg.append(video, shade);
+  const url = `${API}/page-video?page=${encodeURIComponent(p.id)}&v=${encodeURIComponent(String(p.pictureRev))}`;
+  let wait = 0;
+  video.onerror = () => {
+    wait = Math.min(300_000, wait ? wait * 2 : 5_000);
+    setTimeout(() => { if (bg.isConnected) { video.removeAttribute('src'); video.src = url; syncBackgroundMedia(); } }, wait);
+  };
+  video.src = url;
+  return bg;
+}
+
+function prepareBackgroundVideo(video) {
+  video.muted = true;
+  video.defaultMuted = true;
+  video.loop = true;
+  video.playsInline = true;
+  video.autoplay = true;
+  video.controls = false;
+  video.disablePictureInPicture = true;
+  video.setAttribute('muted', '');
+  video.setAttribute('loop', '');
+  video.setAttribute('playsinline', '');
+  video.setAttribute('autoplay', '');
+  video.setAttribute('aria-hidden', 'true');
 }
 
 function bgVisible(id) {
@@ -2640,6 +2676,8 @@ export function noteFrameTouch() { lastTouch = Date.now(); }
 /** The width of one page: the pager's, which a docked side page bar makes narrower than the window. */
 const pageWidth = () => pager.clientWidth || window.innerWidth;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', () => syncBackgroundMedia());
+else reducedMotion.addListener?.(() => syncBackgroundMedia());
 export const scrollBehavior = () => eInk || reducedMotion.matches ? 'auto' : 'smooth';
 
 let rotAt = Date.now(); // when automatic rotation last counted from (its own step or any page change)
@@ -3007,6 +3045,7 @@ export function onScroll() {
   updateDots();
   flashTitle();
   setActive();
+  syncBackgroundMedia();
   if (sheet) closeSheet();
   if (pageOf('procs')) loadProcs();
   watchMedia(true);
@@ -3539,6 +3578,7 @@ export function setNight(on) {
   if (on === nightOn) return;
   nightOn = on;
   document.body.classList.toggle('night', on);
+  syncBackgroundMedia();
   refreshBatteryReminder?.();
   if (!on) setTorch(false); // the flashlight belongs to the night screen and never outlasts it
   applyBrightness(true);
@@ -3830,9 +3870,10 @@ function loadWallpaper(rev) {
 }
 function applyWallpaper(w = {}) {
   const rev = cfg.wallpaperRev ?? null;
+  const video = cfg.wallpaperKind === 'video' && rev != null;
   let el = document.getElementById('wallpaper');
   document.body.classList.toggle('has-wallpaper', rev != null);
-  if (rev == null) { el?.remove(); wallpaperRev = wallpaperWant = null; clearTimeout(wallpaperRetry); wallpaperWait = 0; return; }
+  if (rev == null) { el?.remove(); wallpaperRev = wallpaperWant = null; clearTimeout(wallpaperRetry); wallpaperWait = 0; syncBackgroundMedia(); return; }
   if (!el) {
     el = document.createElement('div');
     el.id = 'wallpaper';
@@ -3841,16 +3882,79 @@ function applyWallpaper(w = {}) {
   }
   const num = (v, def, max) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.min(max, Math.max(0, +v)) : def);
   el.style.setProperty('--wp-dim', String(num(w.dim, 45, 90) / 100));
-  el.style.setProperty('--wp-blur', `${num(w.blur, 0, 20)}px`);
+  el.style.setProperty('--wp-blur', video ? '0px' : `${num(w.blur, 0, 20)}px`);
+  el.classList.toggle('is-video', video);
+  if (video) {
+    el.style.backgroundImage = '';
+    clearTimeout(wallpaperRetry);
+    wallpaperWant = null;
+    bindWallpaperVideo(el, rev);
+    return;
+  }
+  el.querySelector('video')?.remove();
   if (rev === wallpaperRev) {
     // back to the picture on screen while another was loading: that load is no longer wanted
     if (wallpaperWant != null) { wallpaperWant = null; clearTimeout(wallpaperRetry); wallpaperWait = 0; }
   } else if (rev !== wallpaperWant) loadWallpaper(rev);
 }
 
+function bindWallpaperVideo(el, rev) {
+  let video = el.querySelector('video');
+  if (!video) {
+    video = document.createElement('video');
+    video.className = 'wallpaper-video';
+    prepareBackgroundVideo(video);
+    el.append(video);
+  }
+  const url = `${API}/page-video?v=${encodeURIComponent(String(rev))}`;
+  if (video.dataset.rev !== String(rev)) {
+    video.dataset.rev = String(rev);
+    let wait = 0;
+    video.onerror = () => {
+      if (video.dataset.rev !== String(rev)) return;
+      wait = Math.min(300_000, wait ? wait * 2 : 5_000);
+      setTimeout(() => {
+        if (video.isConnected && video.dataset.rev === String(rev)) { video.removeAttribute('src'); video.src = url; syncBackgroundMedia(); }
+      }, wait);
+    };
+    video.src = url;
+    wallpaperRev = rev;
+  }
+  syncBackgroundMedia();
+}
+
+// Night, the background, Remove animations and e-ink all stop decoding. A page video plays only while that page is
+// showing; the wallpaper video pauses when the page on screen covers it with its own picture or video.
+function backgroundMotionOff() {
+  return !!(nightOn || eInk || reducedMotion.matches || idle());
+}
+function pageCoversWallpaper(p) {
+  if (!p?.photoBg?.enabled) return false;
+  if (p.photoBg.source === 'image' || p.photoBg.source === 'video') return p.pictureRev != null;
+  return true;
+}
+function setVideoPlaying(video, on) {
+  if (!video) return;
+  if (on) {
+    if (video.paused) {
+      const pending = video.play();
+      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+    }
+  } else if (!video.paused) video.pause();
+}
+export function syncBackgroundMedia() {
+  const off = backgroundMotionOff();
+  const page = pages[curPage];
+  setVideoPlaying(document.querySelector('#wallpaper video'), !off && !pageCoversWallpaper(page));
+  for (const video of document.querySelectorAll('video.page-bg-video')) {
+    const id = video.closest('.page')?.dataset.id;
+    setVideoPlaying(video, !off && !!id && id === page?.id);
+  }
+}
+
 function applyTheme() {
   const theme = cfg.display?.theme;
-  const name = ['amoled', 'midnight', 'warm', 'graphite', 'white', 'instrument', 'terminal'].includes(theme) ? theme : 'default';
+  const name = ['amoled', 'midnight', 'warm', 'graphite', 'white', 'instrument', 'terminal', 'cyberpunk'].includes(theme) ? theme : 'default';
   document.body.dataset.theme = name;
   // on <html> too: theme-instrument.css sets its colours there, for everything under it (#1260)
   document.documentElement.dataset.theme = name;
@@ -3868,10 +3972,10 @@ export function applyDisplay() {
   // user chose a colour of their own (#1260)
   // and the terminal theme its phosphor green
   const stock = !d.accent || d.accent.toLowerCase() === '#2dd4bf';
-  const accent = (theme === 'instrument' || theme === 'terminal') && stock ? null : hexToRgb(d.accent);
+  const accent = (theme === 'instrument' || theme === 'terminal' || theme === 'cyberpunk') && stock ? null : hexToRgb(d.accent);
   const before = DEFAULT_AMBIENT;
   const beforeTint = artTint;
-  DEFAULT_AMBIENT = accent || (theme === 'instrument' ? '255, 106, 43' : theme === 'terminal' ? '51, 255, 102' : '45, 212, 191');
+  DEFAULT_AMBIENT = accent || (theme === 'instrument' ? '255, 106, 43' : theme === 'terminal' ? '51, 255, 102' : theme === 'cyberpunk' ? '252, 238, 10' : '45, 212, 191');
   document.documentElement.style.setProperty('--accent', `rgb(${DEFAULT_AMBIENT})`);
   artTint = d.artTint !== false;
   if (before !== DEFAULT_AMBIENT || beforeTint !== artTint || !artTint) setAmbient(artTint ? currentArtColor : null);
@@ -4132,11 +4236,13 @@ window.onAppPause = (paused) => {
   const was = idle();
   appPaused = !!paused;
   if (appPaused) { clearActiveInput(); setTorch(false); invalidateMediaFlight(); }
+  syncBackgroundMedia();
   if (was && !idle()) wokeUp();
 };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { clearActiveInput(); invalidateMediaFlight(); }
   else if (!appPaused) wokeUp();
+  syncBackgroundMedia();
 });
 // what the paused panel skipped is fetched at once, not at the next interval
 function wokeUp() {
@@ -4191,6 +4297,7 @@ function applyEInk(enabled) {
   document.body.classList.toggle('e-ink', enabled);
   // on <html> too: the terminal theme's scanlines are drawn there and leave out on e-ink
   document.documentElement.classList.toggle('e-ink', enabled);
+  syncBackgroundMedia();
   if (enabled) {
     beatN = 0;
     document.documentElement.classList.remove('beat-2', 'beat-3', 'beat-4');

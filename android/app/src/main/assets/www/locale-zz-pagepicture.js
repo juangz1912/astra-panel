@@ -13,7 +13,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.js.photoBgImageHint": "One JPEG, PNG or WEBP picture (up to 4 MB) for this page only. It is saved at once; without one the page keeps the wallpaper.",
       "s.js.photoBgSaveFirst": "Save the settings once before choosing a picture for a new page.",
       "s.js.photoBgImageSaved": "Page picture saved",
-      "s.js.photoBgImageRemoved": "Page picture removed"
+      "s.js.photoBgImageRemoved": "Page picture removed",
+      "s.js.photoBgVideo": "A video for this page",
+      "s.js.photoBgVideoUpload": "Choose a video…",
+      "s.js.photoBgVideoHint": "One MP4 (H.264) or WebM file (up to 60 MB) for this page only. A short muted loop at 720p and 15–30 fps stays smooth on a phone such as a Galaxy A53. It is saved at once. Darken still applies; blur does not. Without a video the page keeps the wallpaper.",
+      "s.js.photoBgVideoSaved": "Page video saved",
+      "s.js.photoBgVideoRemoved": "Page video removed",
+      "s.js.videoTooBig": "The video is larger than 60 MB",
+      "s.js.pictureTooBig": "The picture is larger than 4 MB",
+      "s.display.theme.cyberpunk": "Cyberpunk neon",
+      "s.display.wallpaperHint": "A JPEG, PNG or WEBP picture (up to 4 MB), or an MP4 (H.264) or WebM video (up to 60 MB), behind every page. It is saved at once. Darken and Blur are saved with the other settings; blur is not applied to video."
     }
   },
   "tr": {
@@ -65,7 +74,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.js.photoBgImageHint": "Una imagen JPEG, PNG o WEBP (hasta 4 MB) solo para esta página. Se guarda al momento; sin ella, la página mantiene el fondo de pantalla.",
       "s.js.photoBgSaveFirst": "Guarda los ajustes una vez antes de elegir una imagen para una página nueva.",
       "s.js.photoBgImageSaved": "Imagen de la página guardada",
-      "s.js.photoBgImageRemoved": "Imagen de la página eliminada"
+      "s.js.photoBgImageRemoved": "Imagen de la página eliminada",
+      "s.js.photoBgVideo": "Un vídeo para esta página",
+      "s.js.photoBgVideoUpload": "Elegir un vídeo…",
+      "s.js.photoBgVideoHint": "Un archivo MP4 (H.264) o WebM (hasta 60 MB) solo para esta página. Un bucle corto, sin sonido, a 720p y 15–30 fps se ve fluido en un teléfono como el Galaxy A53. Se guarda al momento. Oscurecer sigue aplicando; el desenfoque no. Sin vídeo, la página mantiene el fondo.",
+      "s.js.photoBgVideoSaved": "Vídeo de la página guardado",
+      "s.js.photoBgVideoRemoved": "Vídeo de la página eliminado",
+      "s.js.videoTooBig": "El vídeo supera los 60 MB",
+      "s.js.pictureTooBig": "La imagen supera los 4 MB",
+      "s.display.theme.cyberpunk": "Neón cyberpunk",
+      "s.display.wallpaperHint": "Una imagen JPEG, PNG o WEBP (hasta 4 MB), o un vídeo MP4 (H.264) o WebM (hasta 60 MB), detrás de cada página. Se guarda al momento. Oscurecer y Desenfoque se guardan con los demás ajustes; el desenfoque no se aplica al vídeo."
     }
   },
   "it": {
