@@ -100,7 +100,9 @@ Roboto, `system-ui`). Titles carry a slow glitch and a static scanline.
 Shortcut keys, big buttons and the OBS deck (scenes, mixer, record and stream) use the same chamfer, yellow for the
 selected state, magenta for live and red for record.
 
-With the accent left at the default teal the theme uses the cyberpunk yellow; a chosen accent is kept. With reduced
+With the accent left at the default teal the primary neon stays cyberpunk yellow. A chosen accent replaces that
+yellow: titles, card rims, selected shortcut and deck keys, meter fills and the glows. Cyan and magenta stay as the
+secondary accents. With reduced
 motion on (Android: Remove animations) the glitch, scanline and glow are left out. With **e-ink** on, the same
 effects are left out. No font file is added for this theme.
 

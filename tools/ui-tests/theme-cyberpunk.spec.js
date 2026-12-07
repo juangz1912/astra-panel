@@ -31,8 +31,28 @@ test('the cyberpunk theme reaches the page and uses its yellow unless an accent 
   expect(await page.locator('.w.card').first().evaluate((n) => getComputedStyle(n).clipPath)).not.toBe('none');
   expect(await page.locator('.key').first().evaluate((n) => getComputedStyle(n).clipPath)).not.toBe('none');
 
-  await show(page, { theme: 'cyberpunk', accent: '#3366ff' });
-  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--accent'))).toBe('rgb(51, 102, 255)');
+  // stock accent: the primary neon stays the theme yellow, not the panel's default teal
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--neon').trim())).toBe('#fcee0a');
+  await expect(page.locator('.key .k-label').first()).toHaveCSS('color', 'rgb(252, 238, 10)');
+
+  await show(page, { theme: 'cyberpunk', accent: '#FF1E3C' });
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--accent'))).toBe('rgb(255, 30, 60)');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--neon').trim())).toBe('rgb(255, 30, 60)');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--neon-rgb').trim())).toBe('255, 30, 60');
+  await expect(page.locator('.key .k-label').first()).toHaveCSS('color', 'rgb(255, 30, 60)');
+  await expect(page.locator('.w.card').first()).toHaveCSS('border-top-color', 'rgba(255, 30, 60, 0.78)');
+  // cyan and magenta stay secondaries
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--neon-cyan').trim())).toBe('#00f0ff');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--neon-mag').trim())).toBe('#ff2bd6');
+  await page.evaluate(() => {
+    const b = document.createElement('button');
+    b.className = 'deck-button selected';
+    b.id = 'cyber-accent-deck';
+    b.textContent = 'Scene';
+    document.body.append(b);
+  });
+  await expect(page.locator('#cyber-accent-deck')).toHaveCSS('color', 'rgb(255, 30, 60)');
+  await expect(page.locator('#cyber-accent-deck')).toHaveCSS('border-top-color', 'rgb(255, 30, 60)');
 });
 
 test('remove animations and e-ink drop the title glitch', async ({ page }) => {
