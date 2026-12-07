@@ -730,6 +730,9 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true)
     {
         update = upd.Status(includeAndroid) is { } u && (u.AppUpdate || u.AgentUpdate) ? new { latest = u.Latest, app = u.AppUpdate, agent = u.AgentUpdate, wifiApk = includeAndroid && upd.WifiApk } : null,
         ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        // the panel's clocks follow this computer, not a phone whose clock or zone is wrong
+        tz = HostTime.Iana(TimeZoneInfo.Local),
+        tzOffsetMin = HostTime.OffsetMin(TimeZoneInfo.Local, DateTimeOffset.UtcNow),
         host = Environment.MachineName,
         os = AppPaths.Os, // the Trackpad's gesture vibration is only for the computers that act on a gesture (macOS)
         cfgVersion = sp.GetRequiredService<ConfigStore>().Version.ToString(),

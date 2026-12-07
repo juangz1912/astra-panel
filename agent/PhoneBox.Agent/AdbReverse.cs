@@ -805,7 +805,14 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
                 }
             }
             var ruled = listable ? HasOwnRule(list) : _reverseSet.Contains(d);
-            var keyed = usb is null || KeyAskedRecently(d, usb.HasKey(d) && !refreshKeys ? KeyRefreshMs : KeyRetryMs);
+            // a request arrived with a key this agent does not hold (the app was reinstalled): read the new one now
+            if (refreshKeys) _keyTriedAt.Remove(d);
+            if (ruled && listable && TunnelListening(await ListenTable(adb, d, ct)) == false)
+            {
+                log.LogInformation("{Device}: tcp:8765 is listed but nothing is listening; setting adb reverse again", d);
+                ruled = false;
+            }
+            var keyed = usb is null || KeyAskedRecently(d, usb.HasKey(d) ? KeyRefreshMs : KeyRetryMs);
             if (ruled && keyed && !_missingApp.Contains(d))
             {
                 // A re-plug inside one live agent keeps the adb server's cached rules, so "rule missing" never
@@ -981,6 +988,47 @@ public sealed class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log, AgentEn
         dumpsysWindow.Contains("mShowingLockscreen=true", StringComparison.Ordinal) ||
         dumpsysWindow.Contains("isKeyguardShowing=true", StringComparison.Ordinal) ||
         dumpsysWindow.Split('\n').Any(line => line.Trim() == "showing=true");
+
+    /// <summary>Phone port 8765 in /proc/net/tcp, hex.</summary>
+    private const string TunnelPortHex = "223D";
+
+    /// <summary>
+    /// Whether <paramref name="table"/> (the text of /proc/net/tcp and tcp6) has 127.0.0.1:8765 listening.
+    /// Null when the text is not a tcp table, so a listed rule is left alone rather than rebound on a guess.
+    /// Rebinding a live rule drops the panel's open connection, which is why a rule that is really listening stays.
+    /// </summary>
+    internal static bool? TunnelListening(string? table)
+    {
+        if (string.IsNullOrWhiteSpace(table)) return null;
+        var sawTable = false;
+        var listening = false;
+        foreach (var raw in table.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0) continue;
+            if (line.Contains("local_address", StringComparison.OrdinalIgnoreCase)) { sawTable = true; continue; }
+            var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 4) continue;
+            sawTable = true;
+            var local = parts[1];
+            var colon = local.LastIndexOf(':');
+            if (colon < 0 || colon >= local.Length - 1) continue;
+            if (!local.AsSpan(colon + 1).Equals(TunnelPortHex, StringComparison.OrdinalIgnoreCase)) continue;
+            if (parts[3].Equals("0A", StringComparison.OrdinalIgnoreCase)) listening = true;
+        }
+        return sawTable ? listening : null;
+    }
+
+    /// <summary>The device's tcp tables, or empty when adb could not read them. An empty result is not "not listening".</summary>
+    private async Task<string> ListenTable(string adb, string device, CancellationToken ct)
+    {
+        try { return await Adb(adb, ["-s", device, "shell", "cat", "/proc/net/tcp", "/proc/net/tcp6"], ct, anyExit: true); }
+        catch (Exception ex) when (ex is IOException or TimeoutException)
+        {
+            log.LogInformation("{Device}: could not read the tunnel's listen state ({Why})", device, ex.Message);
+            return "";
+        }
+    }
 
     /// <summary>True when "reverse --list" has any rule for the phone's tcp:8765, whatever it points at.</summary>
     internal static bool HasAnyRule(string list) => list.Split('\n')

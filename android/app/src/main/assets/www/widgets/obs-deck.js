@@ -26,12 +26,62 @@ function icon(paths, slash) {
 }
 const ICONS = {
   scene: () => icon(['M4 7h16v10H4z', 'M8 7V5h8v2']),
+  layers: () => icon(['M12 3l9 5-9 5L3 8z', 'M3 12l9 5 9-5', 'M3 16l9 5 9-5']),
+  clock: () => icon(['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 7v5l3 2']),
+  game: () => icon(['M7 10h10a4 4 0 0 1 4 4v1a3 3 0 0 1-3 3h-1l-2-2h-6l-2 2H6a3 3 0 0 1-3-3v-1a4 4 0 0 1 4-4z', 'M8 14v2M7 15h2', 'M16.5 14.5h.01', 'M15 16h.01']),
+  coffee: () => icon(['M6 9h10v5a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z', 'M16 10h2a2 2 0 0 1 0 4h-2', 'M9 4c0 1.2.6 1.2 1 2.2', 'M12 4c0 1.2.6 1.2 1 2.2']),
+  flag: () => icon(['M6 21V4', 'M6 4h11l-2.2 3.5L17 11H6']),
+  chat: () => icon(['M5 6h14v9H8l-3 3z']),
   record: () => icon(['M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M12 3v2', 'M12 19v2', 'M3 12h2', 'M19 12h2']),
   stream: () => icon(['M5 9v6', 'M9 7v10', 'M12 4a8 8 0 0 1 0 16', 'M16 8a4 4 0 0 1 0 8']),
   mic: (off) => icon(['M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z', 'M6 11a6 6 0 0 0 12 0', 'M12 17v3'], off),
   cam: (off) => icon(['M4 8h10v8H4z', 'M14 11l6-3v8l-6-3z'], off),
   desk: (off) => icon(['M3 6h18v10H3z', 'M8 20h8', 'M12 16v4'], off),
 };
+
+// A scene with no picture (a title card, an image, an empty scene) comes back from OBS as a black JPEG.
+// Mean luminance and variance on the sampled pixels: a flat dark frame falls back to an icon; text or video does not.
+export function shotIsBlank(pixels) {
+  let n = 0, sum = 0, sum2 = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const y = 0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2];
+    sum += y; sum2 += y * y; n++;
+  }
+  if (!n) return true;
+  const mean = sum / n;
+  const variance = sum2 / n - mean * mean;
+  return mean < 26 && variance < 160;
+}
+
+export function sceneIconKind(name) {
+  const n = String(name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (/empez|start|soon|pronto|intro/.test(n)) return 'clock';
+  if (/juego|game/.test(n)) return 'game';
+  if (/camara|camera|webcam|\bcam\b/.test(n)) return 'cam';
+  if (/vuelvo|brb|enseguida|coffee|break/.test(n)) return 'coffee';
+  if (/final|ending|outro|bye/.test(n)) return 'flag';
+  if (/chat|discord/.test(n)) return 'chat';
+  return 'layers';
+}
+
+function sceneIcon(name) {
+  const kind = sceneIconKind(name);
+  const svg = (ICONS[kind] || ICONS.layers)();
+  svg.classList.add('od-glyph');
+  svg.dataset.kind = kind;
+  return svg;
+}
+
+function imageIsBlank(image) {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 16; c.height = 16;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) return false;
+    g.drawImage(image, 0, 0, 16, 16);
+    return shotIsBlank(g.getImageData(0, 0, 16, 16).data);
+  } catch (_) { return false; }
+}
 
 function kindOf(name) {
   const n = String(name || '').toLowerCase();
@@ -108,7 +158,19 @@ W['obs-deck'] = {
         const scene = img.dataset.scene;
         if (!scene || images['scene:' + scene]) continue;
         const next = new Image();
-        next.onload = () => { if (alive) { img.src = next.src; img.hidden = false; img.parentElement?.querySelector('svg')?.remove(); } };
+        next.onload = () => {
+          if (!alive) return;
+          const stack = img.parentElement;
+          if (imageIsBlank(next)) {
+            img.hidden = true;
+            img.removeAttribute('src');
+            if (stack && !stack.querySelector('svg')) stack.prepend(sceneIcon(scene));
+            return;
+          }
+          img.src = next.src;
+          img.hidden = false;
+          stack?.querySelector('svg')?.remove();
+        };
         next.src = `${API}/obs/scene-shot?scene=${encodeURIComponent(scene)}&t=${Math.floor(Date.now() / 4000)}`;
       }
     }
@@ -147,7 +209,7 @@ W['obs-deck'] = {
         const cur = name === data.scene;
         const shot = h('img', 'od-shot');
         shot.alt = ''; shot.hidden = true; shot.dataset.scene = name;
-        const fb = () => ICONS.scene();
+        const fb = () => sceneIcon(name);
         const custom = images['scene:' + name] ? face('scene:' + name, fb) : h('span', 'od-stack', fb(), shot);
         const b = keyButton(custom, name, cur ? ' cur' : '');
         b.dataset.act = 'scene';

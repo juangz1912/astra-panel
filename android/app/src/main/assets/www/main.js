@@ -138,6 +138,45 @@ let stateTsAt = 0;                // when (on this phone's clock) the state carr
 /** The computer's clock now, from the newest state's ts and the time since it arrived: an age taken against it does
  * not depend on the phone's clock being set right. Falls back to the phone's clock before the first state. */
 export const agentClock = () => (stateTs && stateTsAt ? stateTs + (Date.now() - stateTsAt) : Date.now());
+/** The instant the clocks show: the computer's clock once a state has arrived, the phone's until then. */
+export const hostNow = () => new Date(agentClock());
+/**
+ * The computer's local time, from the state's IANA zone or its UTC offset. Null until a state names one,
+ * so a clock keeps using the phone until the agent has answered.
+ * month is 1–12.
+ */
+export function hostParts(date = hostNow()) {
+  const zone = typeof D.state?.tz === 'string' ? D.state.tz : '';
+  const rawOffset = D.state?.tzOffsetMin;
+  const offset = typeof rawOffset === 'number' && Number.isFinite(rawOffset) ? rawOffset : NaN;
+  const periodOf = (when, timeZone) => {
+    try {
+      const opt = { hour: 'numeric', hour12: true };
+      if (timeZone) opt.timeZone = timeZone;
+      return new Intl.DateTimeFormat(LOCALE, opt).formatToParts(when).find((p) => p.type === 'dayPeriod')?.value || '';
+    } catch (_) { return ''; }
+  };
+  if (zone) {
+    try {
+      const time = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+      const p = Object.fromEntries(time.formatToParts(date).map((x) => [x.type, x.value]));
+      const dateText = date.toLocaleDateString(LOCALE, { timeZone: zone, weekday: 'long', day: 'numeric', month: 'long' });
+      const day = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
+      const y = Object.fromEntries(day.formatToParts(date).map((x) => [x.type, x.value]));
+      return { H: +p.hour % 24, M: +p.minute, S: +p.second, year: +y.year, month: +y.month, day: +y.day, dateText, period: periodOf(date, zone) };
+    } catch (_) { /* an unknown zone: the offset below, or the phone */ }
+  }
+  if (Number.isFinite(offset)) {
+    const shifted = new Date(date.getTime() + offset * 60000);
+    return {
+      H: shifted.getUTCHours(), M: shifted.getUTCMinutes(), S: shifted.getUTCSeconds(),
+      year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1, day: shifted.getUTCDate(),
+      dateText: shifted.toLocaleDateString(LOCALE, { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }),
+      period: periodOf(shifted, 'UTC'),
+    };
+  }
+  return null;
+}
 const evSeen = new Set();         // event seqs already handled in this agent run (the stream and a poll can repeat one)
 const evMark = (s) => { evSeen.add(s); if (evSeen.size > 400) evSeen.delete(evSeen.values().next().value); };
 let evQueue = [];                 // live events held while a replay is armed — the backlog must apply before them
@@ -514,10 +553,24 @@ export const fmtClock = (H, M, period = H < 12 ? 'AM' : 'PM') => (hour12() ? `${
 const fmtNightClock = (d) => fmtClock(d.getHours(), d.getMinutes(), clockPeriod(d));
 // the night clock is sized by the screen's height, and also by its width for the characters it shows (style.css), so a
 // phone held upright or a 12-hour time with its period fits instead of being cut off (#1207)
-function showNightClock(d) {
-  const el = $('nClock'), text = fmtNightClock(d);
+function showNightClockText(text) {
+  const el = $('nClock');
+  if (!el) return;
   el.textContent = text;
   el.style.setProperty('--n', String(Math.max(5, text.length)));
+}
+function showNightClock(d) { showNightClockText(fmtNightClock(d)); }
+function paintClocks(fallback = new Date()) {
+  const parts = hostParts();
+  if (parts) {
+    showNightClockText(fmtClock(parts.H, parts.M, parts.period || (parts.H < 12 ? 'AM' : 'PM')));
+    const date = $('nDate');
+    if (date) date.textContent = parts.dateText;
+    return;
+  }
+  showNightClock(fallback);
+  const date = $('nDate');
+  if (date) date.textContent = fallback.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
 }
 export const fmtHM = (d) => fmtClock(d.getHours(), d.getMinutes());
 export const fmtTime = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60); return (m >= 60 ? Math.floor(m / 60) + ':' + pad(m % 60) : m) + ':' + pad(s % 60); };
@@ -3837,8 +3890,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) undi
 export function tick() {
   if (lastHour12 !== null && hour12() !== lastHour12) { buildLayout(); renderRulesBtn(); }
   const now = new Date();
-  showNightClock(now);
-  $('nDate').textContent = now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
+  paintClocks(now);
   if (aodOn && nightOn) renderAodWeather();
   const nowMs = now.getTime();
   const touching = isTouching(nowMs);
@@ -4311,7 +4363,8 @@ document.addEventListener('visibilitychange', () => {
 });
 // what the paused panel skipped is fetched at once, not at the next interval
 function wokeUp() {
-  if (!online) return;
+  // Coming back while the computer was missing: don't sit out the rest of a 10 s back-off.
+  if (!online) { pollFails = 0; pollSoon = true; if (!polling) schedulePoll(200); return; }
   loadConfig(); loadPush(); loadApprovals();
   watchMedia(true);
   if (anyNeeds('quotas')) loadQuotas();
@@ -4322,25 +4375,36 @@ function wokeUp() {
 
 // Failed polls in a row. While the agent can't be reached, the poll waits 2, 4, 8 and then 10 s between attempts instead
 // of 1 s (#1035): each attempt costs the app a connection, and 10 s is still a quick return once the computer is back.
-let pollFails = 0;
+let pollFails = 0, pollTimer = 0, polling = false, pollSoon = false;
 export const pollWait = (fails) => (fails > 0 ? Math.min(10_000, 1000 * 2 ** fails) : 1000);
+function schedulePoll(ms) {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(() => { void poll(); }, ms);
+}
 
 export async function poll() {
+  if (polling) return;
   // a pending replay must go through even while the stream is live: the stream only sends events newer than
   // its own connect, so the poll is the only way to get the ones the restarted agent queued before it
-  if (idle()) { setTimeout(poll, 2000); return; }
-  if (!streaming() || evReplay) {
-    const replay = evReplay, gen = evGen;
-    try {
-      const s = await api('/state' + (replay ? '?ev=0' : evSeq != null ? '?ev=' + evSeq : ''));
-      pollFails = 0;
-      // disarm only when this replay's own answer applied: a stale answer or a restart armed meanwhile keeps it
-      // on, and so does an answer that ends before the seqs pushed out of the full buffer — the next pass gets them
-      if (applyState(s, replay ? gen : null) && replay && gen === evGen) { evReplay = s.evSeq != null && s.evSeq < evDrop; evDrop = 0; if (!evReplay) evDrain(); }
-    }
-    catch (_) { if (!streaming()) { setOnline(false); pollFails++; } }
-  } else pollFails = 0; // the live stream answers
-  setTimeout(poll, pollWait(pollFails));
+  if (idle()) { schedulePoll(2000); return; }
+  polling = true;
+  try {
+    if (!streaming() || evReplay) {
+      const replay = evReplay, gen = evGen;
+      try {
+        const s = await api('/state' + (replay ? '?ev=0' : evSeq != null ? '?ev=' + evSeq : ''));
+        pollFails = 0;
+        // disarm only when this replay's own answer applied: a stale answer or a restart armed meanwhile keeps it
+        // on, and so does an answer that ends before the seqs pushed out of the full buffer — the next pass gets them
+        if (applyState(s, replay ? gen : null) && replay && gen === evGen) { evReplay = s.evSeq != null && s.evSeq < evDrop; evDrop = 0; if (!evReplay) evDrain(); }
+      }
+      catch (_) { if (!streaming()) { setOnline(false); pollFails++; } }
+    } else pollFails = 0; // the live stream answers
+  } finally {
+    polling = false;
+    const soon = pollSoon; pollSoon = false;
+    schedulePoll(soon ? 200 : pollWait(pollFails));
+  }
 }
 
 // The status pulses (session dots, OBS LED, on-air sign, dictation mic, radio equalizer) are stepped here, not by CSS animations:
@@ -4402,7 +4466,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && lastHour12 !== null && hour12() !== lastHour12) {
     buildLayout();
     renderRulesBtn();
-    showNightClock(new Date());
+    paintClocks();
   }
 });
 // the phone's song at once: with the computer off no state frame comes to ask for it, and the push from onResume runs before this
