@@ -28,6 +28,7 @@ import android.provider.AlarmClock
 import android.os.Vibrator
 import android.text.format.DateFormat
 import android.util.Log
+import java.io.File
 import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -716,7 +717,11 @@ class MainActivity : Activity(), SensorEventListener {
         req.requestHeaders.keys.any { it.equals(PANEL_HEADER, ignoreCase = true) } ||
             (req.method == "GET" && req.url.path in READ_ONLY_IMAGES)
 
+    /** A video is large and the WebView is LOAD_NO_CACHE, so this route is kept on disk under its revision. */
+    private val pageVideos by lazy { PageVideoCache(File(cacheDir, "page-video")) }
+
     private fun proxy(req: WebResourceRequest): WebResourceResponse {
+        if (req.method == "GET" && req.url.path == "/agent/api/page-video") return pageVideo(req)
         val path = req.url.encodedPath!!.removePrefix("/agent")
         val query = req.url.encodedQuery?.let { "?$it" } ?: ""
         val wait = req.requestHeaders.entries.firstOrNull { it.key.equals(TIMEOUT_HEADER, ignoreCase = true) }?.value
@@ -738,6 +743,53 @@ class MainActivity : Activity(), SensorEventListener {
                 headers["X-Content-Type-Options"] = "nosniff"
         }
         return WebResourceResponse(mime, charset, status, if (status < 400) "OK" else "Error", headers, r.body)
+    }
+
+    /**
+     * GET /agent/api/page-video. A hit is served from disk, including a Range the player asks for, so a panel reload
+     * does not download the loop again. A miss downloads the whole file once (the agent is not sent the Range) and
+     * then answers the range from that copy.
+     */
+    private fun pageVideo(req: WebResourceRequest): WebResourceResponse {
+        val cache = pageVideos
+        val key = cache.key(req.url.getQueryParameter("page"), req.url.getQueryParameter("v"))
+        val range = req.requestHeaders.entries.firstOrNull { it.key.equals("Range", ignoreCase = true) }?.value
+        if (key != null) cache.stored(key)?.let { return videoSlice(cache.open(it, range)) }
+        val path = req.url.encodedPath!!.removePrefix("/agent")
+        val query = req.url.encodedQuery?.let { "?$it" } ?: ""
+        val reply = try {
+            link.request("GET", path + query, 60_000)
+        } catch (e: Exception) {
+            Log.w("PhoneBox", "page video", e)
+            return WebResourceResponse("text/plain", "utf-8", 502, "Error", NO_STORE, java.io.ByteArrayInputStream(ByteArray(0)))
+        }
+        val mime = (reply.contentType ?: "").substringBefore(';').trim().lowercase()
+        if (reply.code != 200 || (mime != "video/mp4" && mime != "video/webm")) {
+            val status = if (reply.code in 100..599 && reply.code !in 300..399) reply.code else 502
+            return WebResourceResponse(mime.ifEmpty { "application/octet-stream" }, null, status, if (status < 400) "OK" else "Error", NO_STORE.toMutableMap(), reply.body)
+        }
+        if (key == null) {
+            val headers = NO_STORE.toMutableMap()
+            headers["Accept-Ranges"] = "bytes"
+            headers["X-Content-Type-Options"] = "nosniff"
+            return WebResourceResponse(mime, null, 200, "OK", headers, reply.body)
+        }
+        if (cache.store(key, mime, reply.body)) cache.stored(key)?.let { return videoSlice(cache.open(it, range)) }
+        return WebResourceResponse("text/plain", "utf-8", 502, "Error", NO_STORE, java.io.ByteArrayInputStream(ByteArray(0)))
+    }
+
+    private fun videoSlice(slice: PageVideoCache.Slice): WebResourceResponse {
+        val length = if (slice.status == 416) 0L else if (slice.partial) slice.end - slice.start + 1 else slice.total
+        val headers = mutableMapOf(
+            "Accept-Ranges" to "bytes",
+            "Cache-Control" to "public, max-age=31536000, immutable",
+            "X-Content-Type-Options" to "nosniff",
+            "Content-Security-Policy" to "default-src 'none'; sandbox",
+            "Content-Length" to length.toString(),
+        )
+        if (slice.partial) headers["Content-Range"] = "bytes ${slice.start}-${slice.end}/${slice.total}"
+        if (slice.status == 416) headers["Content-Range"] = "bytes */${slice.total}"
+        return WebResourceResponse(slice.mime, null, slice.status, slice.reason, headers, slice.stream)
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -1448,7 +1500,7 @@ class MainActivity : Activity(), SensorEventListener {
         const val PANEL_STREAM_RETRY_MAX_MS = 30_000L
         private const val FD_CENSUS_KEY = "fd-census"
         private val READ_ONLY_IMAGES = setOf("/agent/api/art", "/agent/api/controls/radio-logo", "/agent/api/apps/icon", "/agent/api/discord/img", "/agent/api/shortcuts/icon",
-            "/agent/api/steam/cover", "/agent/api/wallpaper")
+            "/agent/api/steam/cover", "/agent/api/wallpaper", "/agent/api/page-video")
         private val PASSED_HEADERS = setOf("content-security-policy", "x-content-type-options")
         private val DOCUMENT_TYPES = setOf("text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml")
         private fun FORBIDDEN() = WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", NO_STORE, java.io.ByteArrayInputStream(ByteArray(0)))

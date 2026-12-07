@@ -3,10 +3,10 @@ using System.Security.Cryptography;
 namespace PhoneBox.Agent;
 
 /// <summary>
-/// The panel's wallpaper: one picture the user uploads in the settings page (JPEG, PNG or WEBP), kept in the config
-/// folder as wallpaper.&lt;ext&gt; and drawn behind every page. The panel asks for it with its revision in the URL, so
-/// the phone may keep it as long as it likes and loads it again only when it changes. <see cref="PagePictures"/> keeps
-/// one per page the same way, under another folder and named after the page.
+/// The panel's wallpaper: one picture or short video the user uploads in the settings page (JPEG, PNG, WEBP, MP4
+/// H.264 or WebM), kept in the config folder as wallpaper.&lt;ext&gt; and drawn behind every page. The panel asks for
+/// it with its revision in the URL, so the phone may keep it as long as it likes and loads it again only when it
+/// changes. <see cref="PagePictures"/> keeps one per page the same way, under another folder and named after the page.
 /// </summary>
 public sealed class WallpaperStore(string? dir = null, string name = "wallpaper", string noun = "wallpaper")
 {
@@ -14,11 +14,17 @@ public sealed class WallpaperStore(string? dir = null, string name = "wallpaper"
     /// reload, so a smaller picture (a phone screen needs no more than about 2400 px) is kinder to both.</summary>
     public const int MaxBytes = 4 * 1024 * 1024;
 
+    /// <summary>60 MB: a short muted 720p loop. The phone caches the file by revision, so this is paid once per upload,
+    /// not on every panel reload. Larger than a still, and still small enough to keep beside the settings.</summary>
+    public const int MaxVideoBytes = 60 * 1024 * 1024;
+
     private static readonly Dictionary<string, string> ExtensionByContentType = new(StringComparer.OrdinalIgnoreCase)
     {
         ["image/jpeg"] = ".jpg",
         ["image/png"] = ".png",
         ["image/webp"] = ".webp",
+        ["video/mp4"] = ".mp4",
+        ["video/webm"] = ".webm",
     };
 
     private readonly string _dir = dir ?? AppPaths.ConfigDir;
@@ -51,6 +57,17 @@ public sealed class WallpaperStore(string? dir = null, string name = "wallpaper"
     /// <summary>The wallpaper file, in the order Read looks for it, or null.</summary>
     private string? Current() => ExtensionByContentType.Values.Select(PathFor).FirstOrDefault(File.Exists);
 
+    /// <summary>"video" for an MP4 or WebM, "image" for a still, or null when nothing is stored.</summary>
+    public string? MediaKind()
+    {
+        lock (_gate)
+        {
+            return Current() is { } file
+                ? Path.GetExtension(file).ToLowerInvariant() is ".mp4" or ".webm" ? "video" : "image"
+                : null;
+        }
+    }
+
     internal static long ContentRevision(byte[] bytes) => BitConverter.ToInt64(SHA256.HashData(bytes));
 
     /// <summary>The picture and its content type, or null when none was uploaded.</summary>
@@ -70,28 +87,43 @@ public sealed class WallpaperStore(string? dir = null, string name = "wallpaper"
     }
 
     /// <summary>Reads a request body up to <see cref="MaxBytes"/>; null means it is larger.</summary>
-    public static async Task<byte[]?> ReadBounded(Stream body)
+    public static Task<byte[]?> ReadBounded(Stream body) => ReadBounded(body, MaxBytes);
+
+    /// <summary>Reads a request body up to <paramref name="maxBytes"/>; null means it is larger. Uploads use
+    /// <see cref="MaxVideoBytes"/> so a video can arrive, then <see cref="Save(byte[]?, int)"/> still refuses a still
+    /// over <see cref="MaxBytes"/>.</summary>
+    public static async Task<byte[]?> ReadBounded(Stream body, int maxBytes)
     {
         using var ms = new MemoryStream();
         var buf = new byte[81920];
         int read;
         while ((read = await body.ReadAsync(buf)) > 0)
         {
-            if (ms.Length + read > MaxBytes) return null;
+            if (ms.Length + read > maxBytes) return null;
             ms.Write(buf, 0, read);
         }
         return ms.ToArray();
     }
 
+    /// <returns>An error message, or null on success. A null body means the read stopped at <see cref="MaxBytes"/>.</returns>
+    public string? Save(byte[]? bytes) => Save(bytes, MaxBytes);
+
     /// <returns>An error message, or null on success.</returns>
     /// <remarks>The type comes from the file's own bytes, not from what the browser reports: some send an empty type
-    /// or application/octet-stream for a valid picture.</remarks>
-    public string? Save(byte[]? bytes)
+    /// or application/octet-stream for a valid picture. <paramref name="limitWhenMissing"/> is the cap the body was
+    /// read with, used only when <paramref name="bytes"/> is null.</remarks>
+    public string? Save(byte[]? bytes, int limitWhenMissing)
     {
-        if (bytes is null) return $"The picture is larger than {MaxBytes / (1024 * 1024)} MB";
+        if (bytes is null) return $"The file is larger than {limitWhenMissing / (1024 * 1024)} MB";
         if (bytes.Length == 0) return "The file is empty";
         if (ExtensionByContentType.Values.FirstOrDefault(e => LooksValid(e, bytes)) is not { } ext)
-            return "Only JPEG, PNG or WEBP pictures are supported";
+            return "Only JPEG, PNG or WEBP pictures, or an MP4 (H.264) or WebM video, are supported";
+        if (IsVideo(ext))
+        {
+            if (bytes.Length > MaxVideoBytes) return $"The video is larger than {MaxVideoBytes / (1024 * 1024)} MB";
+        }
+        else if (bytes.Length > MaxBytes)
+            return $"The picture is larger than {MaxBytes / (1024 * 1024)} MB";
 
         Directory.CreateDirectory(_dir);
         var target = PathFor(ext);
@@ -140,11 +172,31 @@ public sealed class WallpaperStore(string? dir = null, string name = "wallpaper"
         }
     }
 
+    private static bool IsVideo(string ext) => ext is ".mp4" or ".webm";
+
     internal static bool LooksValid(string ext, byte[] b) => ext switch
     {
         ".jpg" => b.Length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF,
         ".png" => b.Length >= 8 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47 && b[4] == 0x0D && b[5] == 0x0A && b[6] == 0x1A && b[7] == 0x0A,
         ".webp" => b.Length >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P',
+        // MP4: an ftyp box near the start, and an H.264 sample entry (avc1/avc3) or AVC config (avcC). moov may sit
+        // at the end of the file, so the codec id is searched through the whole upload (at most MaxVideoBytes).
+        ".mp4" => HasFtyp(b) && (Contains(b, "avc1"u8) || Contains(b, "avc3"u8) || Contains(b, "avcC"u8)),
+        // WebM: the EBML header and a VP8 or VP9 track. AV1-only WebM is refused: the target phone decodes VP8/VP9.
+        ".webm" => b.Length >= 4 && b[0] == 0x1A && b[1] == 0x45 && b[2] == 0xDF && b[3] == 0xA3
+            && Contains(b, "webm"u8) && (Contains(b, "V_VP8"u8) || Contains(b, "V_VP9"u8)),
         _ => false,
     };
+
+    private static bool HasFtyp(byte[] b)
+    {
+        if (b.Length < 12) return false;
+        var last = Math.Min(b.Length - 4, 64);
+        for (var i = 4; i <= last; i++)
+            if (b[i] == (byte)'f' && b[i + 1] == (byte)'t' && b[i + 2] == (byte)'y' && b[i + 3] == (byte)'p')
+                return true;
+        return false;
+    }
+
+    private static bool Contains(byte[] haystack, ReadOnlySpan<byte> needle) => haystack.AsSpan().IndexOf(needle) >= 0;
 }

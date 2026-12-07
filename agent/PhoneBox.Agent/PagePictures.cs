@@ -4,10 +4,11 @@ using System.Text;
 namespace PhoneBox.Agent;
 
 /// <summary>
-/// One picture per page for its photo background ("A picture for this page"), uploaded in Settings › Pages and kept
-/// under the config folder as page-pictures/&lt;page id&gt;.&lt;ext&gt;. Each is a <see cref="WallpaperStore"/>, so
-/// it takes the same pictures (JPEG, PNG or WEBP up to 4 MB, no SVG) and has the same revision, which the panel puts
-/// in the address. A page that is removed loses its picture on the next save.
+/// One picture or video per page for its photo background ("A picture for this page" or "A video for this page"),
+/// uploaded in Settings › Pages and kept under the config folder as page-pictures/&lt;page id&gt;.&lt;ext&gt;. Each is
+/// a <see cref="WallpaperStore"/>, so it takes the same files (JPEG, PNG or WEBP up to 4 MB, or MP4 H.264 / WebM up
+/// to 60 MB, no SVG) and has the same revision, which the panel puts in the address. A page that is removed loses
+/// its file on the next save.
 /// </summary>
 public sealed class PagePictures(string? dir = null)
 {
@@ -77,14 +78,21 @@ public sealed class PagePictures(string? dir = null)
     /// <summary>The page picture's revision, or null when the page has none.</summary>
     public long? Revision(string? id) => For(id)?.Revision();
 
+    /// <summary>"video" or "image" for the page's file, or null when it has none.</summary>
+    public string? MediaKind(string? id) => For(id)?.MediaKind();
+
     /// <summary>The page picture and its content type, or null when the page has none.</summary>
     public (byte[] Bytes, string ContentType)? Read(string? id) => For(id)?.Read();
 
     /// <returns>An error message, or null on success.</returns>
-    public string? Save(string? id, byte[]? bytes)
+    public string? Save(string? id, byte[]? bytes) => Save(id, bytes, WallpaperStore.MaxBytes);
+
+    /// <returns>An error message, or null on success. <paramref name="limitWhenMissing"/> is the cap the body was read
+    /// with, used only when <paramref name="bytes"/> is null.</returns>
+    public string? Save(string? id, byte[]? bytes, int limitWhenMissing)
     {
         if (!ValidId(id)) return "Unknown page";
-        return For(id) is { } store ? store.Save(bytes) : "The previous page picture is in use and could not be replaced. Try again in a moment.";
+        return For(id) is { } store ? store.Save(bytes, limitWhenMissing) : "The previous page picture is in use and could not be replaced. Try again in a moment.";
     }
 
     /// <returns>An error message when a file could not be deleted, or null. A picture that could not be deleted is not

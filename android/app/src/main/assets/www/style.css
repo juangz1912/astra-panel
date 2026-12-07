@@ -77,7 +77,10 @@ body::before {
   filter: blur(var(--wp-blur, 0px));
   pointer-events: none;
 }
-#wallpaper::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, var(--wp-dim, .45)); }
+#wallpaper::after { content: ""; position: absolute; inset: 0; z-index: 1; background: rgba(0, 0, 0, var(--wp-dim, .45)); }
+/* a video wallpaper fills the layer and is never blurred: the dim overlay is the only treatment */
+#wallpaper.is-video { inset: 0; filter: none; background-image: none; }
+#wallpaper video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; z-index: 0; }
 /* the ambient glow would sit under the picture: the album-art tint is not drawn while there is a wallpaper */
 body.has-wallpaper::before { display: none; }
 
@@ -89,7 +92,8 @@ body.has-wallpaper::before { display: none; }
 .page-bg-img { position: absolute; inset: calc(-2 * var(--pb-blur, 0px)); width: calc(100% + 4 * var(--pb-blur, 0px)); height: calc(100% + 4 * var(--pb-blur, 0px));
   object-fit: cover; opacity: 0; transition: opacity 1s ease; filter: blur(var(--pb-blur, 0px)); }
 .page-bg-img.on { opacity: 1; }
-.page-bg-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, var(--pb-dim, .45)); }
+.page-bg-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; filter: none; z-index: 0; }
+.page-bg-dim { position: absolute; inset: 0; z-index: 1; background: rgba(0, 0, 0, var(--pb-dim, .45)); }
 .grid { position: relative; z-index: 1; }
 
 button { font: inherit; color: inherit; background: none; border: 0; }
