@@ -1,15 +1,16 @@
-// OBS deck: big square keys (scene thumbnails, record, stream, mute) instead of text lists and always-on sliders.
-import { h, api, API, pages, curPage, nightOn, idle, haptic, tp, toast, t } from '../main.js';
+// OBS deck: flat icon keys (scenes, record, stream). No live thumbnails. Mute keys are optional.
+// Glyphs are Tabler Icons (MIT), copied inline. See NOTICE.
+import { h, api, API, haptic, tp, toast, t } from '../main.js';
 import { W } from '../registry.js';
 
 const ns = 'http://www.w3.org/2000/svg';
-function icon(paths, slash) {
+function icon(paths, { fill = false, slash = false } = {}) {
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('fill', fill ? 'currentColor' : 'none');
+  svg.setAttribute('stroke', fill ? 'none' : 'currentColor');
+  svg.setAttribute('stroke-width', fill ? '0' : '2');
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
   for (const d of paths) {
@@ -19,48 +20,39 @@ function icon(paths, slash) {
   }
   if (slash) {
     const p = document.createElementNS(ns, 'path');
-    p.setAttribute('d', 'M5 5l14 14');
+    p.setAttribute('fill', 'none');
+    p.setAttribute('stroke', 'currentColor');
+    p.setAttribute('stroke-width', '2');
+    p.setAttribute('d', 'M4 4l16 16');
     svg.append(p);
   }
   return svg;
 }
-const ICONS = {
-  scene: () => icon(['M4 7h16v10H4z', 'M8 7V5h8v2']),
-  layers: () => icon(['M12 3l9 5-9 5L3 8z', 'M3 12l9 5 9-5', 'M3 16l9 5 9-5']),
-  clock: () => icon(['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 7v5l3 2']),
-  game: () => icon(['M7 10h10a4 4 0 0 1 4 4v1a3 3 0 0 1-3 3h-1l-2-2h-6l-2 2H6a3 3 0 0 1-3-3v-1a4 4 0 0 1 4-4z', 'M8 14v2M7 15h2', 'M16.5 14.5h.01', 'M15 16h.01']),
-  coffee: () => icon(['M6 9h10v5a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z', 'M16 10h2a2 2 0 0 1 0 4h-2', 'M9 4c0 1.2.6 1.2 1 2.2', 'M12 4c0 1.2.6 1.2 1 2.2']),
-  flag: () => icon(['M6 21V4', 'M6 4h11l-2.2 3.5L17 11H6']),
-  chat: () => icon(['M5 6h14v9H8l-3 3z']),
-  record: () => icon(['M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M12 3v2', 'M12 19v2', 'M3 12h2', 'M19 12h2']),
-  stream: () => icon(['M5 9v6', 'M9 7v10', 'M12 4a8 8 0 0 1 0 16', 'M16 8a4 4 0 0 1 0 8']),
-  mic: (off) => icon(['M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z', 'M6 11a6 6 0 0 0 12 0', 'M12 17v3'], off),
-  cam: (off) => icon(['M4 8h10v8H4z', 'M14 11l6-3v8l-6-3z'], off),
-  desk: (off) => icon(['M3 6h18v10H3z', 'M8 20h8', 'M12 16v4'], off),
-};
 
-// A scene with no picture (a title card, an image, an empty scene) comes back from OBS as a black JPEG.
-// Mean luminance and variance on the sampled pixels: a flat dark frame falls back to an icon; text or video does not.
-export function shotIsBlank(pixels) {
-  let n = 0, sum = 0, sum2 = 0;
-  for (let i = 0; i < pixels.length; i += 4) {
-    const y = 0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2];
-    sum += y; sum2 += y * y; n++;
-  }
-  if (!n) return true;
-  const mean = sum / n;
-  const variance = sum2 / n - mean * mean;
-  return mean < 26 && variance < 160;
-}
+// Tabler Icons v3.35.0, outline (circle is filled). Paths only.
+const ICONS = {
+  clock: () => icon(['M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0', 'M12 7v5l3 3']),
+  game: () => icon(['M2 6m0 2a2 2 0 0 1 2 -2h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2z', 'M6 12h4m-2 -2v4', 'M15 11l0 .01', 'M18 13l0 .01']),
+  cam: (off) => icon(['M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2', 'M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0'], { slash: off }),
+  video: (off) => icon(['M15 10l4.553 -2.276a1 1 0 0 1 1.447 .894v6.764a1 1 0 0 1 -1.447 .894l-4.553 -2.276v-4z', 'M3 6m0 2a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2z'], { slash: off }),
+  coffee: () => icon(['M3 14c.83 .642 2.077 1.017 3.5 1c1.423 .017 2.67 -.358 3.5 -1c.83 -.642 2.077 -1.017 3.5 -1c1.423 -.017 2.67 .358 3.5 1', 'M8 3a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2', 'M12 3a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2', 'M3 10h14v5a6 6 0 0 1 -6 6h-2a6 6 0 0 1 -6 -6v-5z', 'M16.746 16.726a3 3 0 1 0 .252 -5.555']),
+  flag: () => icon(['M5 5a5 5 0 0 1 7 0a5 5 0 0 0 7 0v9a5 5 0 0 1 -7 0a5 5 0 0 0 -7 0v-9z', 'M5 21v-7']),
+  chat: () => icon(['M8 9h8', 'M8 13h6', 'M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12z']),
+  layers: () => icon(['M8 4m0 2a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2z', 'M4 8m0 2a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2z']),
+  record: () => icon(['M7 3.34a10 10 0 1 1 -4.995 8.984l-.005 -.324l.005 -.324a10 10 0 0 1 4.995 -8.336z'], { fill: true }),
+  stream: () => icon(['M18.364 19.364a9 9 0 1 0 -12.728 0', 'M15.536 16.536a5 5 0 1 0 -7.072 0', 'M12 13m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0']),
+  mic: (off) => icon(['M9 2m0 3a3 3 0 0 1 3 -3h0a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3h0a3 3 0 0 1 -3 -3z', 'M5 10a7 7 0 0 0 14 0', 'M8 21l8 0', 'M12 17l0 4'], { slash: off }),
+  desk: (off) => icon(['M3 5a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-10z', 'M7 20h10', 'M9 16v4', 'M15 16v4'], { slash: off }),
+};
 
 export function sceneIconKind(name) {
   const n = String(name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  if (/empez|start|soon|pronto|intro/.test(n)) return 'clock';
+  if (/empez|start|soon|pronto|intro|hourglass/.test(n)) return 'clock';
   if (/juego|game/.test(n)) return 'game';
   if (/camara|camera|webcam|\bcam\b/.test(n)) return 'cam';
   if (/vuelvo|brb|enseguida|coffee|break/.test(n)) return 'coffee';
-  if (/final|ending|outro|bye/.test(n)) return 'flag';
-  if (/chat|discord/.test(n)) return 'chat';
+  if (/final|ending|outro|bye|wave/.test(n)) return 'flag';
+  if (/chat|discord|message/.test(n)) return 'chat';
   return 'layers';
 }
 
@@ -72,21 +64,10 @@ function sceneIcon(name) {
   return svg;
 }
 
-function imageIsBlank(image) {
-  try {
-    const c = document.createElement('canvas');
-    c.width = 16; c.height = 16;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    if (!g) return false;
-    g.drawImage(image, 0, 0, 16, 16);
-    return shotIsBlank(g.getImageData(0, 0, 16, 16).data);
-  } catch (_) { return false; }
-}
-
 function kindOf(name) {
   const n = String(name || '').toLowerCase();
   if (/mic|aux|voice|micro/.test(n)) return 'mic';
-  if (/cam|webcam/.test(n)) return 'cam';
+  if (/cam|webcam|video/.test(n)) return 'video';
   return 'desk';
 }
 const dur = (ms) => {
@@ -104,14 +85,15 @@ function keyButton(face, label, extra) {
 W['obs-deck'] = {
   needs: ['tick'],
   create(box, ctx) {
-    const { o, page } = ctx;
+    const { o } = ctx;
     box.classList.add('obs-deck');
     if (o.title) box.append(h('div', 'w-title', o.title));
     const scenesEl = h('div', 'od-scenes');
     const controlsEl = h('div', 'od-controls');
     box.append(scenesEl, controlsEl);
-    let alive = true, data = null, images = {}, built = '', shotAt = 0, fetchedAt = 0, pop = null;
+    let alive = true, data = null, images = {}, built = '', fetchedAt = 0, pop = null;
     const showHidden = o.showHidden === true;
+    const showMixer = o.showMixer === true;
     const send = async (action, args = {}) => {
       haptic();
       const q = new URLSearchParams();
@@ -150,30 +132,6 @@ W['obs-deck'] = {
       el.addEventListener('pointercancel', end);
       el.addEventListener('pointerleave', () => { clearTimeout(timer); timer = 0; });
     };
-    function shots() {
-      if (!alive || nightOn || idle() || pages[curPage]?.id !== page.id) return;
-      if (Date.now() - shotAt < 4000) return;
-      shotAt = Date.now();
-      for (const img of scenesEl.querySelectorAll('img.od-shot')) {
-        const scene = img.dataset.scene;
-        if (!scene || images['scene:' + scene]) continue;
-        const next = new Image();
-        next.onload = () => {
-          if (!alive) return;
-          const stack = img.parentElement;
-          if (imageIsBlank(next)) {
-            img.hidden = true;
-            img.removeAttribute('src');
-            if (stack && !stack.querySelector('svg')) stack.prepend(sceneIcon(scene));
-            return;
-          }
-          img.src = next.src;
-          img.hidden = false;
-          stack?.querySelector('svg')?.remove();
-        };
-        next.src = `${API}/obs/scene-shot?scene=${encodeURIComponent(scene)}&t=${Math.floor(Date.now() / 4000)}`;
-      }
-    }
     function face(key, fallback) {
       const rev = images[key];
       if (!rev) return fallback();
@@ -194,8 +152,8 @@ W['obs-deck'] = {
         return;
       }
       const sceneNames = (data.scenes || []).filter((name) => showHidden || !hiddenScene(name));
-      const inputs = (data.inputs || []).filter((i) => i && i.muted != null).slice(0, 6);
-      const sig = JSON.stringify([sceneNames, data.scene, inputs.map((i) => [i.id, i.muted, i.volume]), !!data.streaming, !!data.recording, !!data.recordPaused, images]);
+      const inputs = showMixer ? (data.inputs || []).filter((i) => i && i.muted != null).slice(0, 6) : [];
+      const sig = JSON.stringify([sceneNames, data.scene, inputs.map((i) => [i.id, i.muted, i.volume]), !!data.streaming, !!data.recording, !!data.recordPaused, images, showMixer]);
       const times = () => {
         const rec = controlsEl.querySelector('[data-act="record"] .od-time');
         const live = controlsEl.querySelector('[data-act="stream"] .od-time');
@@ -207,20 +165,17 @@ W['obs-deck'] = {
       closePop();
       scenesEl.replaceChildren(...sceneNames.map((name) => {
         const cur = name === data.scene;
-        const shot = h('img', 'od-shot');
-        shot.alt = ''; shot.hidden = true; shot.dataset.scene = name;
-        const fb = () => sceneIcon(name);
-        const custom = images['scene:' + name] ? face('scene:' + name, fb) : h('span', 'od-stack', fb(), shot);
-        const b = keyButton(custom, name, cur ? ' cur' : '');
+        const glyph = images['scene:' + name] ? face('scene:' + name, () => sceneIcon(name)) : sceneIcon(name);
+        const b = keyButton(glyph, name, cur ? ' cur' : '');
         b.dataset.act = 'scene';
         if (o.control !== false) b.addEventListener('click', () => { if (name !== data?.scene) void send('scene', { id: name }).catch((e) => toast(e.message, 'err')); });
         return b;
       }));
       const recOn = !!data.recording && !data.recordPaused;
-      const rec = keyButton(face('record', ICONS.record), 'Rec', (recOn ? ' live' : '') + (data.recordPaused ? ' paused' : ''));
+      const rec = keyButton(face('record', ICONS.record), 'Record', (recOn ? ' live' : '') + (data.recordPaused ? ' paused' : ''));
       rec.dataset.act = 'record';
       rec.append(h('span', 'od-time', data.recording ? dur(data.recordMs || 0) : ''));
-      const live = keyButton(face('stream', ICONS.stream), 'Live', data.streaming ? ' live' : '');
+      const live = keyButton(face('stream', ICONS.stream), 'Stream', data.streaming ? ' live' : '');
       live.dataset.act = 'stream';
       live.append(h('span', 'od-time', data.streaming ? dur(data.streamMs || 0) : ''));
       if (o.control !== false) {
@@ -236,8 +191,9 @@ W['obs-deck'] = {
           () => { if (input.volume != null) openVolume(b, input); });
         return b;
       });
-      controlsEl.replaceChildren(rec, live, ...mutes);
-      shots();
+      controlsEl.classList.toggle('mix', showMixer && mutes.length > 0);
+      controlsEl.replaceChildren(live, rec, ...mutes);
+      times();
     }
     return {
       async update() {
@@ -248,7 +204,6 @@ W['obs-deck'] = {
           data = next; fetchedAt = Date.now();
           try { images = (await api('/deck-keys', 'GET', 8000)).images || {}; } catch (_) {}
           render(false);
-          shots();
         } catch (e) { if (alive && !data) { scenesEl.replaceChildren(h('div', 'empty', e.message || tp('Integration is unavailable'))); } }
       },
       destroy() { alive = false; closePop(); },

@@ -2497,7 +2497,7 @@ function renderInspector() {
 
 function obsDeckImageEditor() {
   const box = h('div', { class: 'field', id: 'obsDeckImages' }, h('label', {}, 'Key pictures'),
-    h('p', { class: 'hint', style: { margin: '0 0 8px' } }, 'A JPEG, PNG or WEBP (up to 512 KB) replaces a key’s icon or scene thumbnail. Saved at once, the same way as a shortcut picture.'));
+    h('p', { class: 'hint', style: { margin: '0 0 8px' } }, 'A JPEG, PNG or WEBP (up to 512 KB) replaces a key’s icon. Saved at once, the same way as a shortcut picture.'));
   const list = h('div', {});
   box.append(list);
   (async () => {
