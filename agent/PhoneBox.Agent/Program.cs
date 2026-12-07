@@ -160,6 +160,7 @@ AddMonitor<SlackMonitor>(builder.Services);
 AddMonitor<MqttConnection>(builder.Services);
 AddMonitor<KlipperMonitor>(builder.Services);
 AddMonitor<GitHubStars>(builder.Services);
+builder.Services.AddSingleton<CursorCloud>();
 AddMonitor<BambuMonitor>(builder.Services);
 AddMonitor<OctoPrintMonitor>(builder.Services);
 AddMonitor<WebsiteMonitor>(builder.Services);
@@ -472,6 +473,7 @@ app.MapGet("/api/settings", (HttpRequest req, ConfigStore cfg, HttpResponse res)
     MqttConfig.Redact(settings);
     SlackConfig.Redact(settings); // the Slack token too: "tokenSet" instead
     OllamaConfig.Redact(settings); // and the Ollama API key: "apiKeySet" instead
+    CursorCloudConfig.Redact(settings); // and the Cursor cloud API key: "apiKeySet" instead
     KlipperConfig.Redact(settings); // and each Klipper printer's API key: "apiKeySet" instead
     BambuConfig.Redact(settings); // and each Bambu printer's access code: "accessCodeSet" instead
     OctoPrintConfig.Redact(settings); // and each OctoPrint printer's API key: "apiKeySet" instead
@@ -1123,6 +1125,9 @@ app.MapPost("/api/clipboard/{id:int}", (int id, string? widget, HttpRequest req,
             ClipboardHistory.UseResult.Busy => Results.Json(new { error = "The clipboard is busy, try again" }, statusCode: 503),
             _ => Results.Json(new { error = "That copy is gone" }, statusCode: 404),
         });
+
+// Cursor cloud agents for the cursor-cloud widget. The API key stays in config.json; this answer has names, repos and links only.
+app.MapGet("/api/cursor-cloud", async (CursorCloud cloud, CancellationToken ct) => Results.Json(await cloud.SnapshotAsync(ct)));
 
 // Settings › Rules › Test: runs a rule's action once (the rule may be unsaved).
 app.MapPost("/api/rules/test", (RuleConfig rule, RuleEngine rules) =>

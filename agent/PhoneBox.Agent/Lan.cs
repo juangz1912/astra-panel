@@ -165,6 +165,8 @@ public static class Lan
         || path == "/api/klipper"
         // the GitHub stars widget: repository names, star counts and their changes (read-only)
         || path == "/api/github-stars"
+        // the Cursor cloud widget: agent names, repos, statuses, branches and links (never the API key)
+        || path == "/api/cursor-cloud"
         // the Bambu printer widget: the printers' names, connection states and reports (read-only; /api/bambu/test stays local)
         || path == "/api/bambu"
         // the OctoPrint printer widget: the printers' names, connection states and print states (read-only; /api/octoprint/test stays local)

@@ -17,7 +17,8 @@ Tabler Icons
 https://github.com/tabler/tabler-icons
 
 A few outline glyphs (and the filled circle used for Record) are copied as SVG
-path data in android/app/src/main/assets/www/widgets/obs-deck.js. They come from
+path data in android/app/src/main/assets/www/widgets/obs-deck.js and
+android/app/src/main/assets/www/widgets/cursor-cloud.js. They come from
 Tabler Icons v3.35.0. No icon package is installed and nothing is loaded from
 a CDN.
 
