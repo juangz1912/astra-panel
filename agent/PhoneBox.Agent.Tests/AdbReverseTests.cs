@@ -25,8 +25,11 @@ public sealed class AdbReverseTests : IDisposable
     /// refuses it (an error line, exit code 1).</summary>
     private string FakeAdb(string[] devices, string reverseList, string? homeRefused, bool installed = true,
         string? reverseRefused = null, string? usbKey = null, string? appVersion = null, bool ownsProvider = true, int? sdk = null,
-        string? transportId = null, string? reverseSet = null, string stayOn = "3")
+        string? transportId = null, string? reverseSet = null, string stayOn = "3", string? listen = null)
     {
+        var portHex = listen == "up" ? "223D" : "0050";
+        var listenCmd = listen is null ? "" : "if \"%4\"==\"cat\" (echo sl  local_address rem_address   st& echo   0: 0100007F:" + portHex + " 00000000:0000 0A& exit /b 0)";
+        var listenSh = listen is null ? "" : "if [ \"$4\" = cat ]; then printf '%s\\n' 'sl  local_address rem_address   st' '  0: 0100007F:" + portHex + " 00000000:0000 0A'; exit 0; fi";
         if (OperatingSystem.IsWindows())
         {
             var cmd = Path.Combine(_dir, "adb.cmd");
@@ -46,6 +49,7 @@ public sealed class AdbReverseTests : IDisposable
                     + (usbKey is not null && ownsProvider ? "echo   [net.oxog.phonebox.deskpanel.usb]:& echo     Provider{3ec2f24 net.oxog.phonebox.deskpanel/.UsbKeyProvider}& " : "") + "exit /b 0)",
                 "if \"%6\"==\"set-home-activity\" if \"%2\"==\"" + homeRefused + "\" (echo Error: Failed to set default home.& exit /b 1)",
                 "if \"%6\"==\"set-home-activity\" (echo Success& exit /b 0)",
+                listenCmd,
                 "exit /b 0",
                 ":hold",
                 "if not exist \"%~dp0gate\" (ping -n 2 127.0.0.1 >nul& goto hold)",
@@ -74,6 +78,7 @@ public sealed class AdbReverseTests : IDisposable
                 + (usbKey is not null && ownsProvider ? "printf '  [net.oxog.phonebox.deskpanel.usb]:\\n    Provider{3ec2f24 net.oxog.phonebox.deskpanel/.UsbKeyProvider}\\n'; " : "") + "exit 0; fi",
             "if [ \"$6\" = set-home-activity ] && [ \"$2\" = '" + homeRefused + "' ]; then echo 'Error: Failed to set default home.'; exit 1; fi",
             "if [ \"$6\" = set-home-activity ]; then echo Success; exit 0; fi",
+            listenSh,
             "exit 0", ""));
         File.SetUnixFileMode(sh, (UnixFileMode)0b111_101_101);
         return sh;
@@ -1312,6 +1317,38 @@ public sealed class AdbReverseTests : IDisposable
     [InlineData("UsbFfs tcp:9000 tcp:8765", false)]
     [InlineData("", false)]
     public void AnyRuleForThePhonesPortCounts(string list, bool expected) => Assert.Equal(expected, AdbReverse.HasAnyRule(list));
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("not a table", null)]
+    [InlineData("sl  local_address rem_address   st\n  0: 0100007F:223D 00000000:0000 0A\n", true)]
+    [InlineData("sl  local_address rem_address   st\n  0: 0100007F:0050 00000000:0000 0A\n", false)]
+    [InlineData("sl  local_address rem_address   st\n  1: 0000000000000000FFFF00000100007F:223D 00000000:0000 0A\n", true)]
+    public void ATunnelCountsAsListeningOnlyWhenTheTableShowsPort8765(string? table, bool? listening) =>
+        Assert.Equal(listening, AdbReverse.TunnelListening(table));
+
+    [Fact]
+    public async Task AListedRuleThatIsNotListeningIsSetAgain()
+    {
+        var fake = FakeAdb(["FAKE1"], "UsbFfs tcp:8765 tcp:8765", null, listen: "down");
+        var path = Path.Combine(_dir, "config.json");
+        File.WriteAllText(path, JsonSerializer.Serialize(new { adbPath = fake, deviceSerial = "FAKE1", display = new { homeScreen = false, keepAwake = false, openOnConnect = false } }));
+        using var adb = new AdbReverse(new ConfigStore(path), NullLogger<AdbReverse>.Instance);
+        await Pass(adb);
+        Assert.Contains("-s FAKE1 reverse tcp:8765 tcp:8765", Calls());
+    }
+
+    [Fact]
+    public async Task AListedRuleThatIsListeningIsLeftAlone()
+    {
+        var fake = FakeAdb(["FAKE1"], "UsbFfs tcp:8765 tcp:8765", null, listen: "up");
+        var path = Path.Combine(_dir, "config.json");
+        File.WriteAllText(path, JsonSerializer.Serialize(new { adbPath = fake, deviceSerial = "FAKE1", display = new { homeScreen = false, keepAwake = false, openOnConnect = false } }));
+        using var adb = new AdbReverse(new ConfigStore(path), NullLogger<AdbReverse>.Instance);
+        await Pass(adb);
+        Assert.DoesNotContain(Calls(), c => c.Contains("reverse tcp:8765 tcp:"));
+    }
 
     /// <summary>
     /// The agent builds AdbReverse through dependency injection: it must get the USB link there, or the tunnel would

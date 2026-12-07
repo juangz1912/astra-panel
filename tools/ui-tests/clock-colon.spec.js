@@ -10,7 +10,9 @@ async function mountClock(page, iso) {
   await page.goto('/panel/');
   await page.clock.setFixedTime(new Date(iso));
   await page.evaluate(async () => {
-    await import('/panel/main.js');
+    const m = await import('/panel/main.js');
+    // this test steps the phone's clock; drop the demo computer zone so the colon follows that clock
+    if (m.D.state) { delete m.D.state.tz; delete m.D.state.tzOffsetMin; }
     const { W } = await import('/panel/registry.js');
     const box = document.createElement('section');
     box.id = 'clock-fixture';

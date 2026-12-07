@@ -1,4 +1,4 @@
-import { $, I18n, LOCALE, PREVIEW, alarmWake, api, bridge, buildLayout, buzz, cfg, cfgVersion, chime, clockPeriod, configMark, configReadSince, eInk, fmtClock, fmtDur, fmtTime, h, en, haptic, icon, idle, labelled, loadConfig, localWriteStored, pad, r1, rich, store, t, tick, toast, tp } from '../main.js';
+import { $, I18n, LOCALE, PREVIEW, alarmWake, api, bridge, buildLayout, buzz, cfg, cfgVersion, chime, clockPeriod, configMark, configReadSince, eInk, fmtClock, fmtDur, fmtTime, h, en, haptic, hostNow, hostParts, icon, idle, labelled, loadConfig, localWriteStored, pad, r1, rich, store, t, tick, toast, tp } from '../main.js';
 import { W } from '../registry.js';
 import { dialEl, lines } from './helpers.js';
 const tr = (...args) => t(...args); // some widgets below name a local `t` (a timer element), which hides the translator
@@ -23,8 +23,9 @@ W.analog = {
     return {
       update() {
         let H, M, S;
-        if (fmt) { const p = Object.fromEntries(fmt.formatToParts(new Date()).map((x) => [x.type, +x.value])); [H, M, S] = [p.hour, p.minute, p.second]; }
-        else { const d = new Date(); [H, M, S] = [d.getHours(), d.getMinutes(), d.getSeconds()]; }
+        const instant = hostNow();
+        if (fmt) { const p = Object.fromEntries(fmt.formatToParts(instant).map((x) => [x.type, +x.value])); [H, M, S] = [p.hour, p.minute, p.second]; }
+        else { const parts = hostParts(instant); const d = parts ? null : instant; [H, M, S] = parts ? [parts.H, parts.M, parts.S] : [d.getHours(), d.getMinutes(), d.getSeconds()]; }
         hh.setAttribute('transform', `rotate(${(H % 12) * 30 + M * 0.5} 50 50)`);
         mh.setAttribute('transform', `rotate(${M * 6 + S * 0.1} 50 50)`);
         sh?.setAttribute('transform', `rotate(${S * 6} 50 50)`);
@@ -680,8 +681,8 @@ W.checklist = {
 
 // The time in words, to the nearest five minutes ("quarter past ten").
 const NUM_WORDS = ['twelve', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven'];
-export function timeInWords(d) {
-  const total = d.getHours() * 60 + d.getMinutes();
+export function timeInWords(d, hm = null) {
+  const total = (hm ? hm.H * 60 + hm.M : d.getHours() * 60 + d.getMinutes());
   const r = Math.round(total / 5) * 5;
   const exact = r === total, over = total > r;
   const m = r % 60, hr = Math.floor(r / 60) % 24;
@@ -702,13 +703,14 @@ W.wordclock = {
     let shown = '', shownDay = '';
     return {
       update() {
-        const now = new Date();
-        const day = now.toDateString();
+        const parts = hostParts();
+        const now = parts ? null : new Date();
+        const day = parts ? parts.dateText : now.toDateString();
         if (day !== shownDay) {
           shownDay = day;
-          date.textContent = now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
+          date.textContent = parts ? parts.dateText : now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
         }
-        const t = timeInWords(now);
+        const t = parts ? timeInWords(null, parts) : timeInWords(now);
         const k = t.lead + t.main.join(' ');
         if (k === shown) return;
         shown = k;
